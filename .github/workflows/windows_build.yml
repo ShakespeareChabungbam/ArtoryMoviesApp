@@ -1,0 +1,93 @@
+name: Build & Release Windows App
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Windows Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Enable Windows Desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Build Windows App
+        run: flutter build windows --release
+
+      - name: Verify Windows bundle
+        shell: pwsh
+        run: |
+          $release = "build\windows\x64\runner\Release"
+          foreach ($file in @("artory_movies.exe", "flutter_windows.dll", "data\icudtl.dat", "data\app.so")) {
+            if (!(Test-Path (Join-Path $release $file))) {
+              throw "Windows bundle is missing $file"
+            }
+          }
+
+      - name: Create Zip Archive
+        shell: pwsh
+        run: |
+          $versionLine = Get-Content pubspec.yaml | Select-String -Pattern "^version: " | Select-Object -First 1
+          $version = $versionLine -replace 'version: ', ''
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          $zipName = "ArtoryMovies-v${version}-${sha}-Windows.zip"
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath $zipName
+          "ZIP_NAME=$zipName" >> $env:GITHUB_ENV
+          "ZIP_PATH=$zipName" >> $env:GITHUB_ENV
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: ${{ env.ZIP_PATH }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-windows-${{ github.run_number }}
+          name: "ArtoryMovies Windows Build #${{ github.run_number }}"
+          body: |
+            ## 🪟 ArtoryMovies Windows App
+
+            **Commit:** `${{ github.sha }}`
+            **Built at:** ${{ github.event.head_commit.timestamp }}
+
+            ### Install
+            1. Download the ZIP file below and extract it.
+            2. Run the `artory_movies.exe` inside the extracted folder.
+
+            > Built automatically by GitHub Actions
+          files: ${{ env.ZIP_PATH }}
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

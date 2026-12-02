@@ -18,14 +18,21 @@ class TmdbMovie {
   });
 
   factory TmdbMovie.fromJson(Map<String, dynamic> json) {
-    // Robust detection for TV Shows
-    final bool isTv = json['media_type'] == 'tv' || 
-                      json.containsKey('name') || 
-                      json.containsKey('first_air_date') || 
-                      json.containsKey('original_name');
-                      
+    if (json['id'] is! int || (json['id'] as int) <= 0) {
+      throw const FormatException('A title must have a valid TMDB ID');
+    }
+    bool isTv = false;
+    if (json['media_type'] == 'tv') {
+      isTv = true;
+    } else if (json['media_type'] == 'movie') {
+      isTv = false;
+    } else {
+      isTv = json.containsKey('first_air_date') ||
+          (json['title'] == null && json['name'] != null);
+    }
+
     return TmdbMovie(
-      id: json['id'] ?? 0,
+      id: json['id'] as int,
       title: json['title'] ?? json['name'] ?? 'Unknown',
       posterPath: json['poster_path'],
       backdropPath: json['backdrop_path'],
@@ -35,11 +42,21 @@ class TmdbMovie {
     );
   }
 
-  String get posterUrl => posterPath != null 
-      ? 'https://image.tmdb.org/t/p/w500$posterPath' 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'poster_path': posterPath,
+        'backdrop_path': backdropPath,
+        'vote_average': voteAverage,
+        'overview': overview,
+        'media_type': isTvShow ? 'tv' : 'movie',
+      };
+
+  String get posterUrl => posterPath?.isNotEmpty == true
+      ? 'https://image.tmdb.org/t/p/w500$posterPath'
       : '';
-      
-  String get backdropUrl => backdropPath != null 
-      ? 'https://image.tmdb.org/t/p/original$backdropPath' 
+
+  String get backdropUrl => backdropPath?.isNotEmpty == true
+      ? 'https://image.tmdb.org/t/p/w1280$backdropPath'
       : posterUrl;
 }

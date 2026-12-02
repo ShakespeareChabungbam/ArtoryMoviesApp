@@ -1,548 +1,299 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
 import '../models/tmdb_movie.dart';
+import '../navigation.dart';
 import '../services/tmdb_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/artwork_palette.dart';
+import '../widgets/artory_story_panel.dart';
 import '../widgets/carousel.dart';
+import '../widgets/cinematic_ui.dart';
 import '../widgets/continue_watching_carousel.dart';
+import '../widgets/editorial_feature.dart';
+import '../widgets/movie_card.dart';
+import '../widgets/movie_skeleton.dart';
 import '../widgets/watermark.dart';
-import 'video_player_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final VoidCallback? onSearch;
+
+  const HomeScreen({super.key, this.onSearch});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  final ScrollController _scrollController = ScrollController();
-  double _scrollOffset = 0.0;
-
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
+  static const _slideDuration = Duration(seconds: 8);
+  late final AnimationController _autoplay;
+  final ValueNotifier<double> _glowStrength = ValueNotifier(1);
   List<TmdbMovie> _trending = [];
-  List<TmdbMovie> _action = [];
-  List<TmdbMovie> _drama = [];
-  List<TmdbMovie> _sciFi = [];
-  List<TmdbMovie> _horror = [];
-  List<TmdbMovie> _comedy = [];
+  List<TmdbMovie> _series = [];
+  int _featuredIndex = 0;
+  int _loadGeneration = 0;
+  String _filter = 'For you';
+  bool _loading = true;
+  bool _loadingSeries = true;
+  bool _hasError = false;
 
-  List<TmdbMovie> _popularSeries = [];
-  List<TmdbMovie> _actionSeries = [];
-  List<TmdbMovie> _sciFiSeries = [];
-  List<TmdbMovie> _crimeSeries = [];
-  bool _isLoading = true;
-  String? _errorMessage;
-
-  // Hero carousel
-  final PageController _heroPageController = PageController();
-  Timer? _heroTimer;
-  int _heroPage = 0;
+  List<TmdbMovie> get _filtered => _trending
+      .where((movie) =>
+          _filter == 'For you' || (_filter == 'TV Shows') == movie.isTvShow)
+      .toList();
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(() {
-      setState(() {
-        _scrollOffset = _scrollController.offset;
-      });
-    });
+    _autoplay = AnimationController(vsync: this, duration: _slideDuration)
+      ..addStatusListener(_onAutoplayStatus);
     _loadData();
-  }
-
-  void _startHeroTimer() {
-    _heroTimer?.cancel();
-    _heroTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || _trending.isEmpty) return;
-      final next = (_heroPage + 1) % _trending.take(5).length;
-      _heroPageController.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 800),
-        curve: Curves.easeInOutCubic,
-      );
-    });
-  }
-
-  Future<void> _loadData() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    Future<List<TmdbMovie>> safe(Future<List<TmdbMovie>> f) async {
-      try { return await f; } catch (_) { return []; }
-    }
-
-    // Load trending first - if this fails, show error
-    final trending = await safe(TmdbService.getTrending());
-    if (!mounted) return;
-
-    if (trending.isEmpty) {
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Could not connect to movie database.\nPlease check your internet and retry.';
-      });
-      return;
-    }
-
-    // Trending loaded — show page immediately, load rest in background
-    setState(() {
-      _trending = trending;
-      _isLoading = false;
-    });
-    _startHeroTimer();
-
-    // Load remaining categories one by one with small delays
-    final categories = [
-      () async { final r = await safe(TmdbService.getAction()); if (mounted) setState(() => _action = r); },
-      () async { final r = await safe(TmdbService.getDrama()); if (mounted) setState(() => _drama = r); },
-      () async { final r = await safe(TmdbService.getSciFi()); if (mounted) setState(() => _sciFi = r); },
-      () async { final r = await safe(TmdbService.getHorror()); if (mounted) setState(() => _horror = r); },
-      () async { final r = await safe(TmdbService.getComedy()); if (mounted) setState(() => _comedy = r); },
-      () async { final r = await safe(TmdbService.getPopularSeries()); if (mounted) setState(() => _popularSeries = r); },
-      () async { final r = await safe(TmdbService.getActionSeries()); if (mounted) setState(() => _actionSeries = r); },
-      () async { final r = await safe(TmdbService.getSciFiSeries()); if (mounted) setState(() => _sciFiSeries = r); },
-      () async { final r = await safe(TmdbService.getCrimeSeries()); if (mounted) setState(() => _crimeSeries = r); },
-    ];
-
-    for (final load in categories) {
-      await load();
-      await Future.delayed(const Duration(milliseconds: 200));
-    }
   }
 
   @override
   void dispose() {
-    _heroTimer?.cancel();
-    _heroPageController.dispose();
-    _scrollController.dispose();
+    _autoplay.dispose();
+    _glowStrength.dispose();
     super.dispose();
+  }
+
+  /// Advances the hero banner. Ticks pause automatically on other tabs and
+  /// under full-screen routes; a sheet on top only delays the change.
+  void _onAutoplayStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent ?? true) {
+      setState(() => _featuredIndex++);
+    }
+    _restartAutoplay();
+  }
+
+  void _restartAutoplay() {
+    if (!mounted) return;
+    if (_trending.isEmpty || MediaQuery.disableAnimationsOf(context)) {
+      _autoplay.stop();
+      _autoplay.value = 0;
+      return;
+    }
+    _autoplay.forward(from: 0);
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
+      _glowStrength.value =
+          1 - (notification.metrics.pixels / 900).clamp(0.0, 0.6);
+    }
+    return false;
+  }
+
+  Future<void> _loadData() async {
+    final generation = ++_loadGeneration;
+    setState(() {
+      _hasError = false;
+      _loading = _trending.isEmpty;
+      _loadingSeries = _series.isEmpty;
+    });
+    try {
+      final trending = await TmdbService.getTrending();
+      if (!mounted || generation != _loadGeneration) return;
+      if (trending.isEmpty) throw StateError('No titles returned.');
+      setState(() {
+        _trending = trending;
+        _featuredIndex = 0;
+        _loading = false;
+      });
+      _restartAutoplay();
+    } catch (_) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _loading = false;
+        _loadingSeries = false;
+        _hasError = _trending.isEmpty;
+      });
+      return;
+    }
+    try {
+      final series = await TmdbService.getPopularSeries();
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _series = series;
+        _loadingSeries = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _loadingSeries = false);
+    }
+  }
+
+  void _setFilter(String value) {
+    if (_filter == value) return;
+    setState(() {
+      _filter = value;
+      _featuredIndex = 0;
+    });
+    _restartAutoplay();
+  }
+
+  void _showFeature(int index) {
+    setState(() => _featuredIndex = index);
+    _restartAutoplay();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(
-          child: CircularProgressIndicator(color: Color(0xFFE50914)),
+    if (_hasError) {
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics()),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Padding(
+              padding: EdgeInsets.only(bottom: AppTheme.bottomInset(context)),
+              child: CinematicEmptyState(
+                icon: Icons.wifi_off_rounded,
+                title: 'A brief intermission.',
+                message:
+                    'We couldn’t load the library. Check your connection and try again.',
+                onRetry: _loadData,
+              ),
+            ),
+          ),
         ),
       );
     }
-
-    if (_errorMessage != null) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                _errorMessage!,
-                style: GoogleFonts.inter(color: Colors.white54, fontSize: 16),
-              ),
-              const SizedBox(height: 16),
-              GestureDetector(
-                onTap: _loadData,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE50914),
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                  child: Text(
-                    'Retry',
-                    style: GoogleFonts.inter(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+    final titles = _filtered;
+    final features = titles.take(5).toList();
+    final movie =
+        features.isEmpty ? null : features[_featuredIndex % features.length];
+    final films = titles.where((item) => !item.isTvShow).toList();
+    final rankedFilms = [...films]
+      ..sort((a, b) => b.voteAverage.compareTo(a.voteAverage));
+    final glowUrl = movie == null
+        ? ''
+        : (movie.posterUrl.isNotEmpty ? movie.posterUrl : movie.backdropUrl);
+    return Stack(children: [
+      // Ambient light that takes its color from the featured title.
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ArtworkColorBuilder(
+            imageUrl: glowUrl,
+            fallback: AppTheme.highlight,
+            builder: (context, color) => ValueListenableBuilder<double>(
+              valueListenable: _glowStrength,
+              builder: (context, strength, _) => DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.15),
+                    radius: 1.35,
+                    stops: const [0, 0.45, 1],
+                    colors: [
+                      color.withValues(alpha: 0.32 * strength),
+                      color.withValues(alpha: 0.1 * strength),
+                      color.withValues(alpha: 0),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
-      );
-    }
+      ),
+      NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: _buildFeed(context, titles, features, movie, rankedFilms),
+      ),
+    ]);
+  }
 
-    final heroMovies = _trending.take(5).toList();
-
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          CustomScrollView(
-            controller: _scrollController,
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            slivers: [
-              // Hero Carousel
-              SliverToBoxAdapter(
-                child: heroMovies.isNotEmpty
-                    ? Stack(
-                        children: [
-                          SizedBox(
-                            height: MediaQuery.of(context).size.height * 0.65,
-                            child: PageView.builder(
-                              controller: _heroPageController,
-                              itemCount: heroMovies.length,
-                              onPageChanged: (page) => setState(() => _heroPage = page),
-                              itemBuilder: (context, index) => _buildHero(heroMovies[index]),
-                            ),
-                          ),
-                          // Dot indicators
-                          Positioned(
-                            bottom: 16,
-                            left: 0,
-                            right: 0,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: List.generate(heroMovies.length, (i) {
-                                final isActive = i == _heroPage;
-                                return AnimatedContainer(
-                                  duration: const Duration(milliseconds: 300),
-                                  curve: Curves.easeOutCubic,
-                                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                                  width: isActive ? 20 : 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: isActive ? const Color(0xFFE50914) : Colors.white38,
-                                    borderRadius: BorderRadius.circular(3),
-                                  ),
-                                );
-                              }),
-                            ),
-                          ),
-                        ],
-                      )
-                    : const SizedBox.shrink(),
+  Widget _buildFeed(BuildContext context, List<TmdbMovie> titles,
+      List<TmdbMovie> features, TmdbMovie? movie, List<TmdbMovie> rankedFilms) {
+    return RefreshIndicator(
+      onRefresh: _loadData,
+      color: AppTheme.accent,
+      backgroundColor: AppTheme.surface,
+      child: CustomScrollView(
+        key: const PageStorageKey('home-scroll'),
+        physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics()),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                  AppTheme.gutter(context), 12, AppTheme.gutter(context), 8),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  ...['For you', 'Movies', 'TV Shows'].map((value) => Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: FilterPill(
+                            label: value,
+                            selected: _filter == value,
+                            onTap: () => _setFilter(value)),
+                      )),
+                ]),
               ),
-
-              const SliverToBoxAdapter(child: SizedBox(height: 10)),
-
-              // Continue Watching (persisted history)
-              const SliverToBoxAdapter(
-                child: ContinueWatchingCarousel(),
-              ),
-
-              // Genre Quick Select
-              SliverToBoxAdapter(
-                child: _buildGenrePills()
-                    .animate().fade(delay: 100.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-              
-              const SliverToBoxAdapter(child: SizedBox(height: 20)),
-
-              // Horizontal Rows
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Trending Now', badge: 'HOT', movies: _trending.skip(1).toList(), isLarge: true)
-                    .animate().fade(delay: 200.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-              
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Action & Adventure', movies: _action)
-                    .animate().fade(delay: 300.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-              
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Drama', movies: _drama)
-                    .animate().fade(delay: 400.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-              
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Sci-Fi & Fantasy', movies: _sciFi)
-                    .animate().fade(delay: 500.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-              
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Popular TV Series', movies: _popularSeries)
-                    .animate().fade(delay: 550.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-              
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Crime Series (Money Heist)', movies: _crimeSeries)
-                    .animate().fade(delay: 600.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-              
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Action & Adventure Series', movies: _actionSeries)
-                    .animate().fade(delay: 650.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Sci-Fi Series', movies: _sciFiSeries)
-                    .animate().fade(delay: 700.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Horror Movies', movies: _horror)
-                    .animate().fade(delay: 750.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-
-              SliverToBoxAdapter(
-                child: Carousel(title: 'Comedy Movies', movies: _comedy)
-                    .animate().fade(delay: 800.ms, duration: 600.ms).slideY(begin: 0.1),
-              ),
-              
-              const SliverToBoxAdapter(
-                child: WatermarkFooter(),
-              ),
-
-              SliverToBoxAdapter(
-                child: SizedBox(height: 58 + MediaQuery.of(context).viewPadding.bottom + 20),
-              ),
-            ],
+            ),
           ),
-
-          // Custom Navbar
-          _buildNavbar(),
+          if (_loading)
+            const SliverToBoxAdapter(child: HomeHeroSkeleton())
+          else if (movie != null)
+            SliverToBoxAdapter(
+                child: EditorialFeature(
+              movie: movie,
+              index: _featuredIndex % features.length,
+              count: features.length,
+              progress: features.length > 1 &&
+                      !MediaQuery.disableAnimationsOf(context)
+                  ? _autoplay
+                  : null,
+              onPrevious: () =>
+                  _showFeature((_featuredIndex - 1) % features.length),
+              onNext: () =>
+                  _showFeature((_featuredIndex + 1) % features.length),
+              onPlay: () => movie.isTvShow
+                  ? showMovieDetails(context, movie)
+                  : playTitle(context, movie),
+              onDetails: () => showMovieDetails(context, movie),
+            ))
+          else
+            SliverToBoxAdapter(
+                child: CinematicEmptyState(
+              icon: Icons.movie_outlined,
+              title: 'More titles are on the way',
+              message: 'Explore another collection while we refresh this one.',
+              onRetry: () => _setFilter('For you'),
+            )),
+          const SliverToBoxAdapter(child: ContinueWatchingCarousel()),
+          SliverToBoxAdapter(
+              child: Carousel(
+            title: 'Trending Now',
+            movies: titles,
+            isLoading: _loading,
+          )),
+          if (_filter != 'TV Shows')
+            SliverToBoxAdapter(
+                child: Carousel(
+              title: 'Top Rated Right Now',
+              subtitle: 'Highly rated movies from today’s trending titles.',
+              movies: rankedFilms.take(10).toList(),
+              isLoading: _loading,
+              isLarge: true,
+              showRank: true,
+            )),
+          if (_filter != 'Movies')
+            SliverToBoxAdapter(
+                child: Carousel(
+              title: 'Popular TV Shows',
+              movies: _series,
+              isLoading: _loadingSeries,
+            )),
+          if (widget.onSearch != null)
+            SliverToBoxAdapter(
+                child: ArtoryStoryPanel(onDiscover: widget.onSearch!)),
+          const SliverToBoxAdapter(child: WatermarkFooter()),
+          SliverToBoxAdapter(
+              child: SizedBox(height: AppTheme.bottomInset(context))),
         ],
-      ),
-    );
-  }
-
-  Widget _buildNavbar() {
-    final double opacity = (_scrollOffset / 200).clamp(0.0, 1.0);
-    return Positioned(
-      top: 0, left: 0, right: 0,
-      child: Container(
-        padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 10,
-          bottom: 15, left: 20, right: 20,
-        ),
-        decoration: BoxDecoration(
-          color: Colors.black.withOpacity(opacity),
-          gradient: opacity < 1.0
-              ? LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.black.withOpacity(0.85), Colors.transparent],
-                )
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(
-              'ARTORY',
-              style: GoogleFonts.bebasNeue(
-                color: Colors.white, fontSize: 28, letterSpacing: 2,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'MOVIES',
-              style: GoogleFonts.inter(
-                color: const Color(0xFFE50914),
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 2.5,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHero(TmdbMovie movie) {
-    final heroHeight = MediaQuery.of(context).size.height * 0.65;
-    final parallaxOffset = (_scrollOffset * 0.35).clamp(0.0, 80.0);
-
-    return SizedBox(
-      height: heroHeight,
-      width: double.infinity,
-      child: ClipRect(
-        child: Stack(
-          children: [
-            // Parallax background — taller than container so it has room to move
-            Positioned(
-              top: -parallaxOffset,
-              left: 0, right: 0,
-              height: heroHeight + 90,
-              child: CachedNetworkImage(
-                imageUrl: movie.posterUrl,
-                fit: BoxFit.cover,
-                placeholder: (context, url) => Container(color: const Color(0xFF161616)),
-                errorWidget: (context, url, error) => Container(color: const Color(0xFF161616)),
-              ),
-            ),
-
-            // Top gradient (for navbar readability)
-            Positioned(
-              top: 0, left: 0, right: 0,
-              height: 160,
-              child: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.black87, Colors.transparent],
-                  ),
-                ),
-              ),
-            ),
-
-            // Bottom gradient
-            Positioned(
-              bottom: 0, left: 0, right: 0,
-              height: 320,
-              child: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black],
-                  ),
-                ),
-              ),
-            ),
-
-            // Hero content — left-aligned, Apple TV style
-            Positioned(
-              bottom: 24,
-              left: 20, right: 20,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    movie.title,
-                    textAlign: TextAlign.left,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      color: Colors.white,
-                      fontSize: 36,
-                      fontWeight: FontWeight.w900,
-                      height: 1.1,
-                      letterSpacing: -0.5,
-                    ),
-                  ).animate().fade(duration: 800.ms).slideY(begin: 0.15),
-
-                  const SizedBox(height: 8),
-
-                  Text(
-                    movie.isTvShow ? 'TV Series' : 'Movie',
-                    style: GoogleFonts.inter(
-                      color: Colors.white54,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ).animate().fade(delay: 100.ms, duration: 600.ms),
-
-                  const SizedBox(height: 20),
-
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      Navigator.push(
-                        context,
-                        PageRouteBuilder(
-                          pageBuilder: (context, animation, secondaryAnimation) => VideoPlayerScreen(
-                            movieId: movie.id,
-                            movieTitle: movie.title,
-                            isTvShow: movie.isTvShow,
-                            posterPath: movie.posterPath,
-                            backdropPath: movie.backdropPath,
-                            voteAverage: movie.voteAverage,
-                            overview: movie.overview,
-                          ),
-                          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                            final fade = CurvedAnimation(parent: animation, curve: Curves.easeOut);
-                            return FadeTransition(
-                              opacity: fade,
-                              child: SlideTransition(
-                                position: Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero).animate(fade),
-                                child: child,
-                              ),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE50914),
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFE50914).withOpacity(0.4),
-                            blurRadius: 20, offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 26),
-                          const SizedBox(width: 6),
-                          Text(
-                            'WATCH NOW',
-                            style: GoogleFonts.inter(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ).animate().fade(delay: 200.ms).slideY(begin: 0.15),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGenrePills() {
-    final categories = [
-      {'name': 'Action', 'emoji': '⚡'},
-      {'name': 'Drama', 'emoji': '🎭'},
-      {'name': 'Sci-Fi', 'emoji': '🚀'},
-      {'name': 'Horror', 'emoji': '👻'},
-      {'name': 'Comedy', 'emoji': '😂'},
-    ];
-
-    return SizedBox(
-      height: 40,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: categories.length,
-        itemBuilder: (context, index) {
-          final cat = categories[index];
-          return Container(
-            margin: const EdgeInsets.only(right: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.08)),
-            ),
-            child: Row(
-              children: [
-                Text(cat['emoji']!, style: const TextStyle(fontSize: 14)),
-                const SizedBox(width: 8),
-                Text(
-                  cat['name']!,
-                  style: GoogleFonts.inter(
-                    color: Colors.white.withOpacity(0.8),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
       ),
     );
   }

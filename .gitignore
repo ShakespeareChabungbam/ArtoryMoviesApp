@@ -32,6 +32,7 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+/android/build/
 
 # Symbolication related
 app.*.symbols
@@ -43,3 +44,16 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Locally exported releases belong in release storage, not the source tree.
+/*.apk
+/*.aab
+/*.ipa
+/*.zip
+/*.app/
+
+# Firebase caches and installer exports are not source files.
+/Website/.firebase/
+/Website/downloads/*.apk
+/Website/downloads/*.dmg
+/Website/downloads/*.zip

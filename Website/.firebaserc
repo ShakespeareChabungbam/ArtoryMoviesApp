@@ -1,0 +1,18 @@
+{
+  "projects": {
+    "default": "artorymovies"
+  },
+  "targets": {
+    "artorymovies": {
+      "hosting": {
+        "artoryfilm-web": [
+          "artoryfilm"
+        ],
+        "artoryfilm-admin": [
+          "artoryfilm-admin"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

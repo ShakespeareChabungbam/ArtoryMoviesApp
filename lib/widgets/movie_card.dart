@@ -1,175 +1,278 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:palette_generator/palette_generator.dart';
-import '../models/tmdb_movie.dart';
-import '../providers/my_list_provider.dart';
-import '../models/tmdb_series.dart';
-import '../services/tmdb_service.dart';
-import '../screens/video_player_screen.dart';
-import 'watermark.dart';
 
-class MovieCard extends StatefulWidget {
+import '../models/tmdb_movie.dart';
+import '../models/tmdb_series.dart';
+import '../navigation.dart';
+import '../providers/my_list_provider.dart';
+import '../services/tmdb_service.dart';
+import '../theme/app_theme.dart';
+import 'artwork_image.dart';
+import 'artwork_palette.dart';
+import 'brand_graphics.dart';
+import 'cinematic_ui.dart';
+import 'editorial_motion.dart';
+import 'movie_skeleton.dart';
+
+Future<void> showMovieDetails(BuildContext context, TmdbMovie movie) async {
+  HapticFeedback.selectionClick();
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.7),
+    constraints: const BoxConstraints(maxWidth: 800),
+    sheetAnimationStyle: MediaQuery.of(context).disableAnimations
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 380),
+            reverseDuration: Duration(milliseconds: 280)),
+    builder: (sheetContext) => MovieDetailsSheet(
+      movie: movie,
+      onPlay: () => playTitle(sheetContext, movie),
+    ),
+  );
+}
+
+class MovieCard extends StatelessWidget {
   final TmdbMovie movie;
   final int index;
   final bool isLarge;
+  final int? rank;
 
   const MovieCard({
     super.key,
     required this.movie,
     required this.index,
     this.isLarge = false,
+    this.rank,
   });
 
   @override
-  State<MovieCard> createState() => _MovieCardState();
-}
-
-class _MovieCardState extends State<MovieCard> {
-  double _rotateX = 0;
-  double _rotateY = 0;
-  double _scale = 1.0;
-
-  void _playMovie(BuildContext context) {
-    HapticFeedback.lightImpact();
-    Navigator.push(
-      context,
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) => VideoPlayerScreen(
-          movieId: widget.movie.id,
-          movieTitle: widget.movie.title,
-          isTvShow: widget.movie.isTvShow,
-          posterPath: widget.movie.posterPath,
-          backdropPath: widget.movie.backdropPath,
-          voteAverage: widget.movie.voteAverage,
-          overview: widget.movie.overview,
-        ),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final fadeAnimation = CurvedAnimation(parent: animation, curve: Curves.easeOut);
-          return FadeTransition(
-            opacity: fadeAnimation,
-            child: SlideTransition(
-              position: Tween<Offset>(begin: const Offset(0.0, 0.2), end: Offset.zero).animate(fadeAnimation),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _showDetails(BuildContext context) {
-    HapticFeedback.selectionClick();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 600),
-      builder: (context) => MovieDetailsSheet(movie: widget.movie, onPlay: () => _playMovie(context)),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isPad = screenWidth > 600;
-    final baseWidth = widget.isLarge ? 140.0 : 110.0;
-    final width = isPad ? baseWidth * 1.3 : baseWidth;
-    final cardHeight = (widget.isLarge ? 210.0 : 165.0) * (isPad ? 1.3 : 1.0);
-
-    return GestureDetector(
-      onTap: () => _showDetails(context),
-      onPanUpdate: (details) {
-        setState(() {
-          _rotateY = ((details.localPosition.dx / width) - 0.5) * 0.22;
-          _rotateX = -(((details.localPosition.dy / cardHeight) - 0.5) * 0.22);
-          _scale = 1.06;
-        });
-      },
-      onPanEnd: (_) {
-        setState(() {
-          _rotateX = 0;
-          _rotateY = 0;
-          _scale = 1.0;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.001)
-          ..rotateX(_rotateX)
-          ..rotateY(_rotateY)
-          ..scale(_scale),
-        transformAlignment: Alignment.center,
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        width: width,
+  Widget build(BuildContext context) => EditorialReveal(
+      delay: (index % 5) * 65,
+      child: CinematicPressable(
+        label:
+            '${movie.title}, ${movie.isTvShow ? 'TV series' : 'movie'}. View details',
+        onTap: () => showMovieDetails(context, movie),
+        hoverScale: 1.035,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: width,
-              height: cardHeight,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                color: const Color(0xFF161616),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(_scale > 1.0 ? 0.55 : 0.25),
-                    blurRadius: _scale > 1.0 ? 22 : 8,
-                    offset: const Offset(0, 5),
+            AspectRatio(
+              aspectRatio: rank == null ? 2 / 3 : 0.8,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    left: rank == null ? 0 : 42,
+                    child: PosterTilt(
+                        child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        color: AppTheme.elevated,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.32),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: ArtworkMotion(
+                          child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (movie.posterUrl.isNotEmpty)
+                            ArtworkImage(
+                              imageUrl: movie.posterUrl,
+                              fit: BoxFit.cover,
+                              memCacheWidth: isLarge ? 500 : 360,
+                              fadeInDuration: AppTheme.motion(context, 250),
+                              placeholder: (_, url) =>
+                                  const ColoredBox(color: AppTheme.surface),
+                              errorWidget: (_, url, error) =>
+                                  const _PosterFallback(),
+                            )
+                          else
+                            const _PosterFallback(),
+                          const DecoratedBox(
+                              decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: [0, 0.6, 1],
+                              colors: [
+                                Color(0x33000000),
+                                Colors.transparent,
+                                Color(0x99000000)
+                              ],
+                            ),
+                          )),
+                          const Positioned(
+                            top: 8,
+                            left: 9,
+                            child: ArtoryMark(size: 22),
+                          ),
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.48),
+                                border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.2)),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                movie.isTvShow ? 'SERIES' : 'FILM',
+                                style: const TextStyle(
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.1,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (movie.voteAverage > 0)
+                            Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.58),
+                                  border: Border.all(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.16)),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.star_rounded,
+                                        color: AppTheme.sport, size: 12),
+                                    const SizedBox(width: 3),
+                                    Text(movie.voteAverage.toStringAsFixed(1),
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        )),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      )),
+                    )),
                   ),
+                  if (rank != null)
+                    Positioned(
+                      left: 0,
+                      bottom: -7,
+                      child: ExcludeSemantics(
+                          child: Stack(children: [
+                        Text('$rank',
+                            style:
+                                AppTheme.display(isLarge ? 122 : 100).copyWith(
+                                    letterSpacing: -6,
+                                    foreground: Paint()
+                                      ..style = PaintingStyle.stroke
+                                      ..strokeWidth = 2
+                                      ..color = const Color(0xFFB3B3B3))),
+                        Text('$rank',
+                            style: AppTheme.display(isLarge ? 122 : 100,
+                                    color: AppTheme.background)
+                                .copyWith(letterSpacing: -6)),
+                      ])),
+                    ),
                 ],
               ),
-              clipBehavior: Clip.antiAlias,
-              child: widget.movie.posterUrl.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: widget.movie.posterUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) => Container(
-                        color: const Color(0xFF161616),
-                        child: const Center(
-                          child: CircularProgressIndicator(color: Color(0xFFE50914), strokeWidth: 2),
-                        ),
-                      ),
-                      errorWidget: (context, url, error) =>
-                          const Center(child: Icon(Icons.movie, color: Colors.white24)),
-                    )
-                  : const Center(child: Icon(Icons.movie, color: Colors.white24)),
             ),
-            const SizedBox(height: 6),
-            SizedBox(
-              width: width,
-              child: Text(
-                widget.movie.title,
+            const SizedBox(height: 10),
+            Text(movie.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
-                  color: Colors.white.withOpacity(0.75),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(movie.isTvShow ? 'TV Series' : 'Movie',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 10, color: AppTheme.muted)),
           ],
         ),
-      ).animate().fade(delay: (widget.index * 50).ms, duration: 400.ms).slideX(begin: 0.1),
-    );
-  }
+      ));
 }
 
+class _PosterFallback extends StatelessWidget {
+  const _PosterFallback();
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+        color: AppTheme.surface,
+        child: Center(
+            child: Icon(Icons.local_movies_outlined,
+                color: AppTheme.muted, size: 30)),
+      );
+}
+
+/// Shared sizing keeps poster cards consistent in every responsive grid.
+class MovieGridSliver extends StatelessWidget {
+  final List<TmdbMovie> movies;
+  final bool isLoading;
+
+  const MovieGridSliver(
+      {super.key, this.movies = const [], this.isLoading = false});
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+        padding: EdgeInsets.symmetric(
+            horizontal: AppTheme.gutter(context), vertical: 10),
+        sliver: SliverLayoutBuilder(
+          builder: (context, constraints) {
+            final columns = AppTheme.gridColumns(constraints.crossAxisExtent);
+            final width =
+                (constraints.crossAxisExtent - (columns - 1) * 12) / columns;
+            return SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 22,
+                mainAxisExtent: width * 1.5 +
+                    62 * MediaQuery.textScalerOf(context).scale(1),
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => isLoading
+                    ? const MovieSkeleton()
+                    : MovieCard(
+                        key: ValueKey(
+                            '${movies[index].isTvShow}-${movies[index].id}'),
+                        movie: movies[index],
+                        index: index,
+                      ),
+                childCount: isLoading ? columns * 3 : movies.length,
+              ),
+            );
+          },
+        ),
+      );
+}
 
 class MovieDetailsSheet extends ConsumerStatefulWidget {
   final TmdbMovie movie;
   final VoidCallback onPlay;
 
-  const MovieDetailsSheet({super.key, required this.movie, required this.onPlay});
+  const MovieDetailsSheet(
+      {super.key, required this.movie, required this.onPlay});
 
   @override
   ConsumerState<MovieDetailsSheet> createState() => _MovieDetailsSheetState();
@@ -177,567 +280,414 @@ class MovieDetailsSheet extends ConsumerStatefulWidget {
 
 class _MovieDetailsSheetState extends ConsumerState<MovieDetailsSheet> {
   List<TmdbSeason> _seasons = [];
-  TmdbSeason? _selectedSeason;
   List<TmdbEpisode> _episodes = [];
-  bool _isLoadingSeasons = false;
-  bool _isLoadingEpisodes = false;
-  bool _hasSeasonsError = false;
-  bool _hasEpisodesError = false;
-  Color? _dominantColor;
+  int? _selectedSeason;
+  int _episodeRequest = 0;
+  bool _loadingSeasons = false;
+  bool _loadingEpisodes = false;
+  bool _expandedOverview = false;
 
   @override
   void initState() {
     super.initState();
-    _extractColor();
-    if (widget.movie.isTvShow) {
-      _fetchSeasons();
-    }
-  }
-
-  Future<void> _extractColor() async {
-    if (widget.movie.posterUrl.isNotEmpty) {
-      try {
-        final PaletteGenerator generator = await PaletteGenerator.fromImageProvider(
-          CachedNetworkImageProvider(widget.movie.posterUrl),
-        );
-        if (mounted) {
-          setState(() {
-            _dominantColor = generator.dominantColor?.color ?? generator.vibrantColor?.color;
-          });
-        }
-      } catch (e) {
-        // ignore errors
-      }
-    }
+    if (widget.movie.isTvShow) _fetchSeasons();
   }
 
   Future<void> _fetchSeasons() async {
-    setState(() {
-      _isLoadingSeasons = true;
-      _hasSeasonsError = false;
-    });
-    
+    setState(() => _loadingSeasons = true);
     final seasons = await TmdbService.getTvSeasons(widget.movie.id);
-    
-    if (mounted) {
-      if (seasons.isNotEmpty) {
-        // Deduplicate seasons by seasonNumber to prevent DropdownButton duplicate value crash
-        final uniqueSeasons = <int, TmdbSeason>{};
-        for (var s in seasons) {
-          uniqueSeasons[s.seasonNumber] = s;
-        }
-        
-        setState(() {
-          _seasons = uniqueSeasons.values.toList()
-            ..sort((a, b) => a.seasonNumber.compareTo(b.seasonNumber));
-          _selectedSeason = _seasons.first;
-          _isLoadingSeasons = false;
-        });
-        _fetchEpisodes(_selectedSeason!.seasonNumber);
-      } else {
-        setState(() {
-          _isLoadingSeasons = false;
-          _hasSeasonsError = true;
-        });
-      }
-    }
-  }
-
-  Future<void> _fetchEpisodes(int seasonNumber) async {
+    if (!mounted) return;
+    final unique = {for (final season in seasons) season.seasonNumber: season};
     setState(() {
-      _isLoadingEpisodes = true;
-      _hasEpisodesError = false;
+      _seasons = unique.values.toList()
+        ..sort((a, b) => a.seasonNumber.compareTo(b.seasonNumber));
+      _selectedSeason = _seasons.isEmpty ? null : _seasons.first.seasonNumber;
+      _loadingSeasons = false;
     });
-    
-    final episodes = await TmdbService.getTvEpisodes(widget.movie.id, seasonNumber);
-    
-    if (mounted) {
-      if (episodes.isEmpty) {
-        setState(() {
-          _isLoadingEpisodes = false;
-          _hasEpisodesError = true;
-        });
-      } else {
-        setState(() {
-          _episodes = episodes;
-          _isLoadingEpisodes = false;
-        });
-      }
-    }
+    if (_selectedSeason != null) _fetchEpisodes(_selectedSeason!);
   }
 
-  void _playEpisode(int seasonNumber, int episodeNumber) {
-    HapticFeedback.lightImpact();
-    Navigator.push(
-      context,
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) => VideoPlayerScreen(
-          movieId: widget.movie.id,
-          movieTitle: widget.movie.title,
-          isTvShow: true,
-          seasonNumber: seasonNumber,
-          episodeNumber: episodeNumber,
-          posterPath: widget.movie.posterPath,
-          backdropPath: widget.movie.backdropPath,
-          voteAverage: widget.movie.voteAverage,
-          overview: widget.movie.overview,
-        ),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final fadeAnimation = CurvedAnimation(parent: animation, curve: Curves.easeOut);
-          final slideAnimation = Tween<Offset>(begin: const Offset(0.0, 0.2), end: Offset.zero).animate(fadeAnimation);
-          return FadeTransition(opacity: fadeAnimation, child: SlideTransition(position: slideAnimation, child: child));
-        },
-      ),
-    );
+  Future<void> _fetchEpisodes(int season) async {
+    final request = ++_episodeRequest;
+    setState(() {
+      _selectedSeason = season;
+      _loadingEpisodes = true;
+      _episodes = [];
+    });
+    final episodes = await TmdbService.getTvEpisodes(widget.movie.id, season);
+    if (!mounted || request != _episodeRequest) return;
+    setState(() {
+      _episodes = episodes;
+      _loadingEpisodes = false;
+    });
+  }
+
+  void _play() {
+    if (widget.movie.isTvShow && _selectedSeason != null) {
+      playTitle(context, widget.movie,
+          seasonNumber: _selectedSeason,
+          episodeNumber: _episodes.isEmpty ? 1 : _episodes.first.episodeNumber);
+    } else {
+      widget.onPlay();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-      child: Container(
-        height: MediaQuery.of(context).size.height * 0.88,
-        decoration: BoxDecoration(
-          color: _dominantColor == null ? Colors.black.withOpacity(0.55) : null,
-          gradient: _dominantColor != null
-              ? LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    _dominantColor!.withOpacity(0.6),
-                    Colors.black.withOpacity(0.8),
-                    Colors.black,
-                  ],
-                )
-              : null,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
-          border: Border(top: BorderSide(color: Colors.white.withOpacity(0.15), width: 1.5)),
+    final movie = widget.movie;
+    final saved = ref
+        .watch(myListProvider)
+        .any((item) => item.id == movie.id && item.isTvShow == movie.isTvShow);
+    return DraggableScrollableSheet(
+      initialChildSize: 0.91,
+      minChildSize: 0.55,
+      maxChildSize: 0.97,
+      expand: false,
+      builder: (context, controller) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+        child: ArtworkColorBuilder(
+          imageUrl:
+              movie.posterUrl.isNotEmpty ? movie.posterUrl : movie.backdropUrl,
+          fallback: AppTheme.surface,
+          builder: (context, tint) => _buildSheet(context, controller, saved,
+              Color.lerp(AppTheme.surface, tint, 0.18)!),
         ),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header with Image and gradient
-              Stack(
+      ),
+    );
+  }
+
+  Widget _buildSheet(BuildContext context, ScrollController controller,
+      bool saved, Color sheetColor) {
+    final movie = widget.movie;
+    return ColoredBox(
+      color: sheetColor,
+      child: CustomScrollView(
+        controller: controller,
+        physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics()),
+        slivers: [
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).width > 600 ? 330 : 250,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  if (widget.movie.backdropUrl.isNotEmpty)
-                    CachedNetworkImage(
-                      imageUrl: widget.movie.backdropUrl,
-                      height: 280,
-                      width: double.infinity,
+                  if (movie.backdropUrl.isNotEmpty)
+                    ArtworkImage(
+                      imageUrl: movie.backdropUrl,
                       fit: BoxFit.cover,
-                      placeholder: (context, url) => Container(
-                        height: 280,
-                        color: const Color(0xFF161616),
-                      ),
-                      errorWidget: (context, url, error) => const SizedBox(),
+                      memCacheWidth: 1200,
+                      fadeInDuration: AppTheme.motion(context, 300),
+                      errorWidget: (_, url, error) => const _PosterFallback(),
                     ),
-                  Container(
-                    height: 280,
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
+                        stops: const [0, 0.45, 1],
                         colors: [
+                          const Color(0x22000000),
                           Colors.transparent,
-                          Colors.black.withOpacity(0.6),
-                          Colors.black.withOpacity(1.0),
+                          sheetColor
                         ],
                       ),
                     ),
                   ),
                   Positioned(
-                    top: 15,
+                    top: 11,
                     left: 0,
                     right: 0,
                     child: Center(
                       child: Container(
-                        width: 40,
-                        height: 5,
+                        width: 36,
+                        height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.4),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                            color: Colors.white54,
+                            borderRadius: BorderRadius.circular(4)),
                       ),
                     ),
                   ),
                   Positioned(
-                    bottom: 20,
-                    left: 20,
-                    right: 20,
-                    child: Text(
-                      widget.movie.title,
-                      style: GoogleFonts.inter(
-                        color: Colors.white,
-                        fontSize: 34,
-                        fontWeight: FontWeight.w900,
-                        height: 1.1,
-                        letterSpacing: -1,
-                      ),
-                    ).animate().fade(duration: 600.ms).slideY(begin: 0.3),
+                    right: 14,
+                    top: 18,
+                    child: IconButton.filledTonal(
+                      tooltip: 'Close details',
+                      onPressed: () => Navigator.pop(context),
+                      style: IconButton.styleFrom(
+                          backgroundColor: AppTheme.surface),
+                      icon: const Icon(Icons.close_rounded,
+                          size: 20, color: AppTheme.ink),
+                    ),
                   ),
                 ],
               ),
-              
-              // Content
-              Expanded(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(26, 0, 26, 22),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(movie.isTvShow ? 'TV SERIES' : 'FEATURE FILM',
+                      style: const TextStyle(
+                          color: AppTheme.accent,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 2.5)),
+                  const SizedBox(height: 10),
+                  Text(movie.title, style: AppTheme.display(52)),
+                  if (movie.voteAverage > 0) ...[
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      const Icon(Icons.star_rounded,
+                          color: AppTheme.ink, size: 17),
+                      const SizedBox(width: 5),
+                      Flexible(
+                          child: Text(
+                              '${movie.voteAverage.toStringAsFixed(1)}  ·  TMDB rating',
+                              style: const TextStyle(
+                                  color: AppTheme.muted, fontSize: 12))),
+                    ]),
+                  ],
+                  const SizedBox(height: 24),
+                  Row(
                     children: [
-                      // Meta info
-                      Row(
-                        children: [
-                          const Icon(Icons.star, color: Color(0xFFF5C518), size: 18),
-                          const SizedBox(width: 6),
-                          Text(
-                            widget.movie.voteAverage.toStringAsFixed(1),
-                            style: GoogleFonts.inter(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(width: 16),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              widget.movie.isTvShow ? 'SERIES' : 'MOVIE',
-                              style: GoogleFonts.inter(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'HD',
-                              style: GoogleFonts.inter(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ],
-                      ).animate().fade(delay: 150.ms, duration: 600.ms).slideY(begin: 0.2),
-                      
-                      const SizedBox(height: 30),
-                      
-                      // Action Buttons Row
-                      Row(
-                        children: [
-                          // Play Button
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: widget.onPlay,
-                              child: Container(
-                                height: 56,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [Color(0xFFE50914), Color(0xFFB20710)],
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                  ),
-                                  borderRadius: BorderRadius.circular(16),
-                                  boxShadow: [
-                                    BoxShadow(color: const Color(0xFFE50914).withOpacity(0.4), blurRadius: 20, offset: const Offset(0, 8)),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Play Now',
-                                      style: GoogleFonts.inter(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ).animate().fade(delay: 250.ms, duration: 600.ms).scale(begin: const Offset(0.95, 0.95)),
-                          ),
-                          
-                          const SizedBox(width: 15),
-                          
-                          // My List Button
-                          Consumer(
-                            builder: (context, ref, child) {
-                              final moviesList = ref.watch(myListProvider);
-                              final isInList = moviesList.any((m) => m.id == widget.movie.id);
-                              
-                              return GestureDetector(
-                                onTap: () {
-                                  HapticFeedback.lightImpact();
-                                  ref.read(myListProvider.notifier).toggleMovie(widget.movie);
-                                },
-                                child: Container(
-                                  width: 56,
-                                  height: 56,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.1),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: Colors.white.withOpacity(0.2)),
-                                  ),
-                                  child: Icon(
-                                    isInList ? Icons.check_rounded : Icons.add_rounded,
-                                    color: Colors.white,
-                                    size: 28,
-                                  ),
-                                ),
-                              ).animate().fade(delay: 300.ms, duration: 600.ms).scale(begin: const Offset(0.95, 0.95));
-                            },
-                          ),
-                        ],
-                      ),
-                      
-                      const SizedBox(height: 30),
-                      
-                      Text(
-                        'Overview',
-                        style: GoogleFonts.inter(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
-                      ).animate().fade(delay: 350.ms, duration: 600.ms),
-                      
-                      const SizedBox(height: 12),
-                      
-                      Text(
-                        widget.movie.overview,
-                        style: GoogleFonts.inter(
-                          color: Colors.white.withOpacity(0.75), 
-                          fontSize: 15, 
-                          height: 1.6,
-                          letterSpacing: 0.2,
+                      Expanded(
+                        child: CinematicButton(
+                          label: movie.isTvShow && _selectedSeason != null
+                              ? 'Play season $_selectedSeason'
+                              : 'Watch now',
+                          icon: Icons.play_arrow_rounded,
+                          onTap: _play,
                         ),
-                      ).animate().fade(delay: 450.ms, duration: 600.ms),
-                      
-                      const SizedBox(height: 30),
-
-                      // Episodes Section (if TV Show)
-                      if (widget.movie.isTvShow) ...[
-                        if (_isLoadingSeasons)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 40),
-                            child: Center(child: CircularProgressIndicator(color: Color(0xFFE50914))),
-                          )
-                        else if (_hasSeasonsError)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 40),
-                            child: Center(
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'Season details not found.',
-                                    style: GoogleFonts.inter(color: Colors.white54, fontSize: 14),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  GestureDetector(
-                                    onTap: _fetchSeasons,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.1),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        'Retry',
-                                        style: GoogleFonts.inter(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                      ),
+                      const SizedBox(width: 10),
+                      Tooltip(
+                        excludeFromSemantics: true,
+                        message:
+                            saved ? 'Remove from My List' : 'Add to My List',
+                        child: CinematicPressable(
+                          label:
+                              saved ? 'Remove from My List' : 'Add to My List',
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            ref
+                                .read(myListProvider.notifier)
+                                .toggleMovie(movie);
+                          },
+                          child: AnimatedContainer(
+                            duration: AppTheme.motion(context),
+                            width: 54,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: saved
+                                  ? AppTheme.highlight
+                                  : AppTheme.elevated,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                  color:
+                                      saved ? AppTheme.accent : AppTheme.line),
                             ),
-                          )
-                        else if (_seasons.isNotEmpty) ...[
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Episodes',
-                                style: GoogleFonts.inter(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<TmdbSeason>(
-                                  dropdownColor: const Color(0xFF161616),
-                                  value: _selectedSeason,
-                                  icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white70),
-                                  style: GoogleFonts.inter(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
-                                  onChanged: (TmdbSeason? newValue) {
-                                    if (newValue != null && newValue != _selectedSeason) {
-                                      setState(() {
-                                        _selectedSeason = newValue;
-                                      });
-                                      _fetchEpisodes(newValue.seasonNumber);
-                                    }
-                                  },
-                                  items: _seasons.map<DropdownMenuItem<TmdbSeason>>((TmdbSeason season) {
-                                    return DropdownMenuItem<TmdbSeason>(
-                                      value: season,
-                                      child: Text(season.name),
-                                    );
-                                  }).toList(),
-                                ),
-                              ),
+                            child: AnimatedSwitcher(
+                              duration: AppTheme.motion(context, 200),
+                              child: Icon(
+                                  saved
+                                      ? Icons.check_rounded
+                                      : Icons.add_rounded,
+                                  key: ValueKey(saved),
+                                  color: AppTheme.ink),
                             ),
-                          ],
-                        ).animate().fade(delay: 550.ms, duration: 600.ms),
-                        
-                        const SizedBox(height: 16),
-                        
-                        if (_isLoadingEpisodes)
-                          const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(20.0),
-                              child: CircularProgressIndicator(color: Color(0xFFE50914)),
-                            ),
-                          )
-                        else if (_hasEpisodesError)
-                          Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 40),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'No episodes found.',
-                                    style: GoogleFonts.inter(color: Colors.white54, fontSize: 14),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  GestureDetector(
-                                    onTap: () {
-                                      if (_selectedSeason != null) {
-                                        _fetchEpisodes(_selectedSeason!.seasonNumber);
-                                      }
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.1),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        'Retry',
-                                        style: GoogleFonts.inter(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        else
-                          ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: _episodes.length,
-                            separatorBuilder: (context, index) => const SizedBox(height: 16),
-                            itemBuilder: (context, index) {
-                              final ep = _episodes[index];
-                              return GestureDetector(
-                                onTap: () => _playEpisode(_selectedSeason!.seasonNumber, ep.episodeNumber),
-                                child: Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.05),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: Colors.white.withOpacity(0.05)),
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      // Episode Thumbnail
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: ep.stillUrl.isNotEmpty
-                                            ? CachedNetworkImage(
-                                                imageUrl: ep.stillUrl,
-                                                width: 130,
-                                                height: 75,
-                                                fit: BoxFit.cover,
-                                                placeholder: (context, url) => Container(
-                                                  width: 130,
-                                                  height: 75,
-                                                  color: const Color(0xFF161616),
-                                                ),
-                                                errorWidget: (context, url, error) => Container(
-                                                  width: 130,
-                                                  height: 75,
-                                                  color: const Color(0xFF161616),
-                                                  child: const Center(child: Icon(Icons.error_outline, color: Colors.white54)),
-                                                ),
-                                              )
-                                            : Container(
-                                                width: 130,
-                                                height: 75,
-                                                color: Colors.white.withOpacity(0.1),
-                                                child: const Icon(Icons.movie, color: Colors.white24),
-                                              ),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      
-                                      // Episode Details
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    '${ep.episodeNumber}. ${ep.name}',
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: GoogleFonts.inter(
-                                                      color: Colors.white,
-                                                      fontSize: 15,
-                                                      fontWeight: FontWeight.w700,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const Icon(Icons.play_circle_outline, color: Colors.white70, size: 22),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              ep.overview,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: GoogleFonts.inter(
-                                                color: Colors.white.withOpacity(0.6),
-                                                fontSize: 12,
-                                                height: 1.4,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ).animate().fade(duration: 600.ms),
-                        ],
-                      ],
-                      const SizedBox(height: 30),
-                      const WatermarkFooter(),
-                      const SizedBox(height: 50),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
+                  const SizedBox(height: 26),
+                  AnimatedSize(
+                    duration: AppTheme.motion(context, 280),
+                    alignment: Alignment.topCenter,
+                    curve: AppTheme.curve,
+                    child: Text(
+                        movie.overview.isEmpty
+                            ? 'No description available yet.'
+                            : movie.overview,
+                        maxLines: _expandedOverview ? null : 3,
+                        overflow: _expandedOverview
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: AppTheme.muted, fontSize: 14, height: 1.75)),
+                  ),
+                  if (movie.overview.length > 160)
+                    TextButton(
+                      onPressed: () => setState(
+                          () => _expandedOverview = !_expandedOverview),
+                      style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          alignment: Alignment.centerLeft),
+                      child: Text(_expandedOverview ? 'Show less' : 'Read more',
+                          style: const TextStyle(fontSize: 12)),
+                    ),
+                  if (movie.isTvShow) ...[
+                    const SizedBox(height: 24),
+                    const Divider(),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 20,
+                      runSpacing: 12,
+                      children: [
+                        const Text('Episodes',
+                            style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.6)),
+                        if (_seasons.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                                color: AppTheme.elevated,
+                                borderRadius: BorderRadius.circular(10)),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<int>(
+                                value: _selectedSeason,
+                                dropdownColor: AppTheme.elevated,
+                                borderRadius: BorderRadius.circular(12),
+                                style: const TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w600),
+                                items: _seasons
+                                    .map((season) => DropdownMenuItem(
+                                        value: season.seasonNumber,
+                                        child: Text(
+                                            'Season ${season.seasonNumber}')))
+                                    .toList(),
+                                onChanged: (value) {
+                                  if (value != null &&
+                                      value != _selectedSeason) {
+                                    _fetchEpisodes(value);
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (movie.isTvShow)
+            if (_loadingSeasons || _loadingEpisodes)
+              const SliverToBoxAdapter(
+                child: Padding(
+                    padding: EdgeInsets.all(35),
+                    child: Center(
+                        child: SizedBox(
+                            height: 22,
+                            width: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2)))),
+              )
+            else if (_seasons.isEmpty || _episodes.isEmpty)
+              SliverToBoxAdapter(
+                child: CinematicEmptyState(
+                  icon: Icons.tv_rounded,
+                  title: 'Episodes unavailable',
+                  message:
+                      'We couldn’t load the episode list. You can try again.',
+                  onRetry: _seasons.isEmpty
+                      ? _fetchSeasons
+                      : () => _fetchEpisodes(_selectedSeason!),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 26),
+                sliver: SliverList.builder(
+                  itemCount: _episodes.length,
+                  itemBuilder: (context, index) {
+                    final episode = _episodes[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: CinematicPressable(
+                        label:
+                            'Play episode ${episode.episodeNumber}: ${episode.name}',
+                        onTap: () => playTitle(context, movie,
+                            seasonNumber: _selectedSeason,
+                            episodeNumber: episode.episodeNumber),
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                              color: AppTheme.elevated.withValues(alpha: 0.6),
+                              borderRadius: BorderRadius.circular(14)),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(9),
+                                child: SizedBox(
+                                  width: 106,
+                                  height: 64,
+                                  child: episode.stillUrl.isEmpty
+                                      ? const _PosterFallback()
+                                      : ArtworkImage(
+                                          imageUrl: episode.stillUrl,
+                                          fit: BoxFit.cover,
+                                          memCacheWidth: 300,
+                                          fadeInDuration:
+                                              AppTheme.motion(context, 200),
+                                          errorWidget: (_, url, error) =>
+                                              const _PosterFallback(),
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                        '${episode.episodeNumber}. ${episode.name}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600)),
+                                    const SizedBox(height: 5),
+                                    Text(episode.overview,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.muted,
+                                            height: 1.5)),
+                                    if (episode.runtime != null) ...[
+                                      const SizedBox(height: 4),
+                                      Text('${episode.runtime} min',
+                                          style: const TextStyle(
+                                              fontSize: 10,
+                                              color: AppTheme.muted)),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.play_circle_outline_rounded,
+                                  size: 23, color: AppTheme.ink),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
-            ],
-          ),
-        ),
+          SliverToBoxAdapter(
+              child: SizedBox(
+                  height: MediaQuery.viewPaddingOf(context).bottom + 30)),
+        ],
       ),
     );
   }

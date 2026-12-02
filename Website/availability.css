@@ -1,0 +1,16 @@
+.platform-card,.download-device{position:relative}
+.platform-state,.device-state{display:inline-flex;align-items:center;gap:6px;color:#aaa7a2;font-size:8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.platform-state{position:absolute;right:44px;bottom:17px}
+.device-state{position:absolute;right:17px;top:17px}
+.platform-state:before,.device-state:before{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#817d77}
+[data-availability="available"]{color:#c4e3cb}
+[data-availability="available"]:before{background:#75c88a;box-shadow:0 0 9px #75c88a80}
+[data-availability="upcoming"]{color:#d7b99b}
+[data-availability="upcoming"]:before{background:#d9a66a}
+[data-availability="unknown"]{color:#c7b5a5}
+[data-availability="unknown"]:before{background:#c7a875}
+.install-note{max-width:720px;margin:28px 0 0;color:#88847f;font-size:10px;line-height:1.8}
+.download-results[hidden]{display:none}
+.download-result a{display:inline-flex;align-items:center;gap:8px;margin-top:8px;color:#fff;font-size:10px;font-weight:700}
+.download-result a:hover{color:#ff737d}
+@media(max-width:680px){.platform-state{right:37px;bottom:13px;font-size:6px}.device-state{right:12px;top:13px;font-size:6px}.install-note{font-size:9px}}

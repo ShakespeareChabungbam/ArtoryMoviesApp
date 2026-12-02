@@ -28,15 +28,26 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build IPA (Unsigned)
-        run: flutter build ipa --release --no-codesign
+      - name: Analyze
+        run: flutter analyze
 
-      - name: Rename IPA
+      - name: Test
+        run: flutter test
+
+      - name: Build iOS app (Unsigned)
+        run: flutter build ios --release --no-codesign
+
+      # Flutter skips IPA export when code signing is disabled.
+      - name: Package unsigned IPA
         run: |
-          VERSION=$(grep 'version:' pubspec.yaml | head -1 | awk '{print $2}')
-          SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          VERSION=$(ruby -ryaml -e 'puts YAML.load_file("pubspec.yaml")["version"]')
+          SHA="${GITHUB_SHA:0:7}"
+          test -d build/ios/iphoneos/Runner.app
+          mkdir -p build/ios/unsigned/Payload
           mkdir -p build/ios/ipa_release
-          mv build/ios/ipa/*.ipa build/ios/ipa_release/ArtoryMovies-v${VERSION}-${SHA}.ipa
+          ditto build/ios/iphoneos/Runner.app build/ios/unsigned/Payload/Runner.app
+          ditto -c -k --keepParent build/ios/unsigned/Payload \
+            "build/ios/ipa_release/ArtoryMovies-v${VERSION}-${SHA}.ipa"
           echo "IPA_NAME=ArtoryMovies-v${VERSION}-${SHA}.ipa" >> $GITHUB_ENV
           echo "IPA_PATH=build/ios/ipa_release/ArtoryMovies-v${VERSION}-${SHA}.ipa" >> $GITHUB_ENV
 

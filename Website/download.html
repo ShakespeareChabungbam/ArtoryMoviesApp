@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090909" />
+    <meta name="description" content="Choose your device and get Artory Movies for Android, Windows, or macOS. iOS and iPadOS versions are in development." />
+    <title>Download Artory Movies</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/motion.css" />
+    <link rel="stylesheet" href="/portfolio.css" />
+    <link rel="stylesheet" href="/availability.css" />
+    <link rel="stylesheet" href="/cinematic-scroll.css" />
+    <script type="module" src="/app.js"></script>
+    <script defer src="/site.js"></script>
+  </head>
+  <body class="download-page">
+    <div class="scroll-progress" aria-hidden="true"></div>
+    <header class="site-header"><a class="brand" href="/" aria-label="Artory Movies home"><span class="brand-mark"><svg viewBox="0 0 36 36"><path d="M7 30 16.7 6h3.1L30 30h-6.2l-5.6-15.4L12.6 30H7Z"/><path d="M12.8 23h10.5l2.1 5.1H10.8z" class="brand-cut"/></svg></span><span>ARTORY<span class="brand-light">MOVIES</span></span></a><nav class="main-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/app.html">The app</a><a class="nav-active" href="/download.html">Downloads</a><a href="/about.html">About</a></nav><a class="header-cta" href="#platforms">Choose device <span>↓</span></a><button class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false"><span></span><span></span></button></header>
+
+    <main>
+      <section class="download-hero"><div class="download-hero-glow" data-parallax="-0.07"></div><span class="section-index">ARTORY MOVIES / GET THE APP</span><h1>Your screen.<br />Your <em>story.</em></h1><p>Choose Android, Windows, or Mac. We’ll check for its latest published package and start the download directly.</p><a class="scroll-cue" href="#platforms"><span></span> CHOOSE YOUR DEVICE</a></section>
+      <section class="download-catalog" id="platforms">
+        <div class="catalog-heading"><div><span class="section-index">01 / PLATFORM AVAILABILITY</span><h2>Pick your<br /><em>platform.</em></h2></div><p>Availability is checked against the current hosted build and published releases. Ready packages download directly.</p></div>
+        <div class="download-device-grid">
+          <button class="download-device device-android" type="button" data-platform="android" data-reveal><span class="device-index">01 / MOBILE</span><span class="device-graphic android-graphic" aria-hidden="true"><i></i></span><strong>Android</strong><span>One APK for Android phones and tablets.</span><span class="device-state" data-platform-state="android">Checking</span><b class="device-action">Get Android build <i>↗</i></b></button>
+          <button class="download-device device-windows" type="button" data-platform="windows" data-reveal><span class="device-index">02 / DESKTOP</span><span class="device-graphic windows-graphic" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>Windows</strong><span>Windows 10 and 11 · extract the ZIP, then run the app.</span><span class="device-state" data-platform-state="windows">Checking</span><b class="device-action">Get Windows build <i>↗</i></b></button>
+          <button class="download-device device-mac" type="button" data-platform="macos" data-reveal><span class="device-index">03 / DESKTOP</span><span class="device-graphic mac-graphic" aria-hidden="true"><i></i></span><strong>macOS</strong><span>Open the DMG and move Artory Movies to Applications.</span><span class="device-state" data-platform-state="macos">Checking</span><b class="device-action">Get macOS build <i>↗</i></b></button>
+        </div>
+        <div class="ios-availability" data-reveal><div class="ios-icon" aria-hidden="true">◒</div><div><span class="section-index">IN DEVELOPMENT</span><h2>iPhone &amp; iPad</h2><p>iOS and iPadOS versions aren’t available right now. We’re working on bringing Artory to both.</p></div><span class="coming-soon-pill">COMING LATER</span></div>
+        <div class="download-feedback" id="download"><div class="feedback-sparkle">✳</div><div><span class="section-index">YOUR DOWNLOAD</span><p class="download-status" id="download-status" aria-live="polite">Choose a platform. We’ll start its download and show you a direct link here.</p><div class="download-results" id="download-results" hidden></div></div></div>
+        <p class="download-privacy">Download enrollment shares only the Google profile details shown before sign-in. <a href="/privacy.html">Read the privacy note ↗</a></p>
+      </section>
+      <section class="download-help"><span class="section-index">NEED A LITTLE HELP?</span><h2>First time installing?</h2><div class="help-grid"><article><b>01</b><h3>Choose your device</h3><p>Select Android, Windows, or Mac. The page checks whether its latest build is ready.</p></article><article><b>02</b><h3>Confirm your enrollment</h3><p>Sign in with Google after reviewing the profile details saved for enrollment.</p></article><article><b>03</b><h3>Install Artory</h3><p>Android: open the APK. Windows: extract the ZIP and open artory_movies.exe. Mac: open the DMG and drag Artory Movies to Applications.</p></article></div><p class="install-note">Android may ask you to allow app installs from your browser. Windows and macOS may show a first-launch security prompt because the desktop builds are unsigned.</p></section>
+    </main>
+
+    <footer class="site-footer"><a class="brand footer-brand" href="/"><span class="brand-mark"><svg viewBox="0 0 36 36"><path d="M7 30 16.7 6h3.1L30 30h-6.2l-5.6-15.4L12.6 30H7Z"/><path d="M12.8 23h10.5l2.1 5.1H10.8z" class="brand-cut"/></svg></span><span>ARTORY<span class="brand-light">MOVIES</span></span></a><span class="footer-copy">© <span data-year></span> Artory Movies</span><div class="footer-links"><a href="/app.html">The app</a><a href="/about.html">About</a><a href="/privacy.html">Privacy</a></div><span class="developer-credit">Made by <a href="https://shakespearechabungbam.in" target="_blank" rel="noopener noreferrer">Shakespeare Chabungbam ↗</a></span></footer>
+
+    <dialog class="consent-dialog" id="consent-dialog" aria-labelledby="consent-title"><form method="dialog" class="dialog-close-wrap"><button class="dialog-close" value="cancel" aria-label="Close">×</button></form><div class="dialog-mark">A</div><span class="section-index">A QUICK NOTE ON YOUR ACCOUNT</span><h2 id="consent-title">Your details,<br /><em>your call.</em></h2><p>Continue with Google to access downloads. Artory saves your name, email address, and profile photo in Firebase so the publisher can manage app enrollments. We never see or store your Google password, and we don’t access your Gmail, Drive, contacts, or other Google data.</p><label class="consent-check"><input id="consent-checkbox" type="checkbox" /><span class="check-box" aria-hidden="true"></span><span>I agree to share my Google name, email, and profile photo for app enrollment. <a href="/privacy.html" target="_blank">Read the privacy note</a>.</span></label><button class="button google-button" id="google-sign-in" type="button" disabled><span class="google-g" aria-hidden="true">G</span>Continue with Google <span class="google-arrow" aria-hidden="true">↗</span></button><p class="dialog-error" id="dialog-error" role="alert"></p><p class="dialog-foot">You can change your mind by contacting the app publisher.</p></dialog>
+  </body>
+</html>

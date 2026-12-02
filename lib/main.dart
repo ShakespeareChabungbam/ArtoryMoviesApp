@@ -1,53 +1,45 @@
-import 'dart:ui';
+import 'dart:ui' show ImageFilter;
+
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:audio_session/audio_session.dart';
 
-import 'screens/home_screen.dart';
-import 'screens/search_screen.dart';
-import 'screens/my_list_screen.dart';
 import 'screens/category_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/live_tv_screen.dart';
+import 'screens/my_list_screen.dart';
+import 'screens/search_screen.dart';
 import 'screens/splash_screen.dart';
+import 'theme/app_theme.dart';
+import 'widgets/brand_graphics.dart';
+import 'widgets/cinematic_ui.dart';
+import 'widgets/watermark.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-    ),
-  );
-
-  runApp(
-    const ProviderScope(
-      child: ArtoryMoviesApp(),
-    ),
-  );
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: AppTheme.background,
+    systemNavigationBarIconBrightness: Brightness.light,
+  ));
+  runApp(const ProviderScope(child: ArtoryMoviesApp()));
 }
 
 class ArtoryMoviesApp extends StatelessWidget {
   const ArtoryMoviesApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ArtoryMovies',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF000000), // Pure black
-        primaryColor: const Color(0xFFE50914), // Artory Red
-        textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
-        useMaterial3: true,
-      ),
-      home: const SplashScreen(),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Artory Movies',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.dark,
+        themeMode: ThemeMode.dark,
+        home: const SplashScreen(),
+      );
 }
-
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -58,17 +50,19 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int _currentIndex = 0;
-
-  final List<Widget> _screens = [
-    const HomeScreen(),
-    const SearchScreen(),
-    const CategoryScreen(),
-    const MyListScreen(),
-  ];
+  final Set<int> _openedTabs = {0};
+  late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
+    _screens = [
+      HomeScreen(onSearch: () => _onTap(1)),
+      const SearchScreen(),
+      const CategoryScreen(),
+      const MyListScreen(),
+      const LiveTvScreen(),
+    ];
     _initAudioSession();
   }
 
@@ -76,126 +70,297 @@ class _MainNavigationState extends State<MainNavigation> {
     try {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
-    } catch (e) {
-      debugPrint('Failed to configure AudioSession: $e');
+    } catch (error) {
+      debugPrint('Failed to configure AudioSession: $error');
     }
   }
 
   void _onTap(int index) {
+    if (_currentIndex == index) return;
     HapticFeedback.selectionClick();
-    setState(() => _currentIndex = index);
+    setState(() {
+      _currentIndex = index;
+      _openedTabs.add(index);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final desktop = MediaQuery.sizeOf(context).width >= 800 &&
+        MediaQuery.sizeOf(context).width /
+                MediaQuery.textScalerOf(context).scale(1) >=
+            700;
     return Scaffold(
-      extendBody: true,
-      body: IndexedStack(index: _currentIndex, children: _screens),
-      bottomNavigationBar: _GlassNavBar(
-        currentIndex: _currentIndex,
-        onTap: _onTap,
-      ),
-    );
-  }
-}
-
-class _GlassNavBar extends StatelessWidget {
-  final int currentIndex;
-  final void Function(int) onTap;
-
-  const _GlassNavBar({required this.currentIndex, required this.onTap});
-
-  static const _items = [
-    (icon: Icons.home_outlined, activeIcon: Icons.home_filled, label: 'Home'),
-    (icon: Icons.search_outlined, activeIcon: Icons.search, label: 'Search'),
-    (icon: Icons.grid_view_outlined, activeIcon: Icons.grid_view_rounded, label: 'Categories'),
-    (icon: Icons.bookmark_outline_rounded, activeIcon: Icons.bookmark_rounded, label: 'My List'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    // Use viewPadding (not padding) because extendBody=true causes padding.bottom to be 0
-    final bottomPad = MediaQuery.of(context).viewPadding.bottom;
-    final navContentHeight = 58.0;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.45),
-            border: Border(
-              top: BorderSide(color: Colors.white.withOpacity(0.07), width: 0.5),
-            ),
-          ),
+      body: Stack(children: [
+        const Positioned.fill(
+            child: ArtoryVectorField(intensity: 0.24, animated: false)),
+        SafeArea(
+          bottom: false,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                height: navContentHeight,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: List.generate(_items.length, (i) {
-                    final item = _items[i];
-                    final isActive = i == currentIndex;
-                    return GestureDetector(
-                      onTap: () => onTap(i),
-                      behavior: HitTestBehavior.opaque,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: isActive ? Colors.white.withOpacity(0.1) : Colors.transparent,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 200),
-                              child: Icon(
-                                isActive ? item.activeIcon : item.icon,
-                                key: ValueKey(isActive),
-                                color: isActive ? Colors.white : Colors.white38,
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 200),
-                              style: GoogleFonts.inter(
-                                color: isActive ? Colors.white : Colors.white38,
-                                fontSize: 10,
-                                fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-                              ),
-                              child: Text(item.label),
-                            ),
-                            const SizedBox(height: 2),
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeOutCubic,
-                              height: 3,
-                              width: isActive ? 18 : 0,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE50914),
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ],
-                        ),
+              ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Container(
+                    constraints: BoxConstraints(minHeight: desktop ? 72 : 64),
+                    padding: EdgeInsets.symmetric(
+                        horizontal: AppTheme.gutter(context)),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xE6101014), Color(0xC9101014)],
                       ),
-                    );
-                  }),
+                      border: Border(
+                          bottom: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.09))),
+                    ),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          flex: desktop ? 0 : 1,
+                          fit: desktop ? FlexFit.loose : FlexFit.tight,
+                          child: CinematicPressable(
+                              label: 'Artory home',
+                              onTap: () => _onTap(0),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: ArtoryWordmark(),
+                              )),
+                        ),
+                        if (desktop) ...[
+                          const SizedBox(width: 32),
+                          Expanded(
+                              child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 460),
+                                    child: _ArtoryNavigation(
+                                        currentIndex: _currentIndex,
+                                        onTap: _onTap,
+                                        desktop: true),
+                                  ))),
+                        ],
+                        IconButton(
+                            tooltip: 'Find a title',
+                            onPressed: () => _onTap(1),
+                            icon: const Icon(Icons.search_rounded, size: 25)),
+                        const SizedBox(width: 8),
+                        const DeveloperCreditButton(),
+                        const SizedBox(width: 8),
+                        CinematicPressable(
+                          label: 'Open My List',
+                          onTap: () => _onTap(3),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                                color: AppTheme.highlight,
+                                borderRadius: BorderRadius.circular(5)),
+                            child: const Icon(Icons.bookmark_outline_rounded,
+                                color: AppTheme.ink, size: 21),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              // Safe area bottom padding
-              SizedBox(height: bottomPad),
+              Expanded(
+                child: IndexedStack(
+                  index: _currentIndex,
+                  children: List.generate(
+                    _screens.length,
+                    (index) => TickerMode(
+                      enabled: index == _currentIndex,
+                      child: AnimatedSlide(
+                        offset: index == _currentIndex
+                            ? Offset.zero
+                            : const Offset(0, 0.018),
+                        duration: AppTheme.motion(context, 440),
+                        curve: AppTheme.curve,
+                        child: AnimatedOpacity(
+                          opacity: index == _currentIndex ? 1 : 0,
+                          duration: AppTheme.motion(context, 300),
+                          child: !_openedTabs.contains(index)
+                              ? const SizedBox.shrink()
+                              : _screens[index],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-      ),
+      ]),
+      extendBody: !desktop,
+      bottomNavigationBar: desktop
+          ? null
+          : ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        const Color(0xFF101010).withValues(alpha: 0.62),
+                        const Color(0xFF101010).withValues(alpha: 0.86),
+                      ],
+                    ),
+                    border: Border(
+                        top: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.08))),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: _ArtoryNavigation(
+                        currentIndex: _currentIndex, onTap: _onTap),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }
 
+class _ArtoryNavigation extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+  final bool desktop;
+
+  const _ArtoryNavigation(
+      {required this.currentIndex, required this.onTap, this.desktop = false});
+
+  static const _items = [
+    (icon: Icons.home_outlined, active: Icons.home_rounded, label: 'Home'),
+    (icon: Icons.search_rounded, active: Icons.search_rounded, label: 'Search'),
+    (
+      icon: Icons.grid_view_outlined,
+      active: Icons.grid_view_rounded,
+      label: 'Browse'
+    ),
+    (
+      icon: Icons.bookmark_border_rounded,
+      active: Icons.bookmark_rounded,
+      label: 'My List'
+    ),
+    (
+      icon: Icons.live_tv_outlined,
+      active: Icons.live_tv_rounded,
+      label: 'Live TV'
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, constraints) {
+        final width = constraints.maxWidth / _items.length;
+        return Stack(
+          children: [
+            Positioned.fill(
+                child: Align(
+              alignment: Alignment.bottomLeft,
+              child: Stack(children: [
+                if (!desktop)
+                  AnimatedPositioned(
+                    duration: AppTheme.motion(context, 440),
+                    curve: Curves.easeOutCubic,
+                    left: currentIndex * width + (width - 56) / 2,
+                    top: 6,
+                    width: 56,
+                    height: 32,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        gradient: RadialGradient(colors: [
+                          AppTheme.accent.withValues(alpha: 0.28),
+                          AppTheme.accent.withValues(alpha: 0),
+                        ]),
+                      ),
+                    ),
+                  ),
+                AnimatedPositioned(
+                  duration: AppTheme.motion(context, 440),
+                  curve: Curves.easeOutCubic,
+                  left: currentIndex * width + (width - 20) / 2,
+                  bottom: desktop ? 8 : 3,
+                  width: 20,
+                  height: 2,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppTheme.accent,
+                      borderRadius: BorderRadius.circular(2),
+                      boxShadow: [
+                        BoxShadow(
+                            color: AppTheme.accent.withValues(alpha: 0.9),
+                            blurRadius: 10,
+                            spreadRadius: 1),
+                      ],
+                    ),
+                  ),
+                ),
+              ]),
+            )),
+            Row(
+              children: List.generate(_items.length, (index) {
+                final selected = index == currentIndex;
+                final item = _items[index];
+                return Expanded(
+                  child: Semantics(
+                    selected: selected,
+                    child: CinematicPressable(
+                      onTap: () => onTap(index),
+                      label: item.label,
+                      child: Container(
+                        padding:
+                            EdgeInsets.symmetric(vertical: desktop ? 26 : 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!desktop) ...[
+                              AnimatedSwitcher(
+                                duration: AppTheme.motion(context, 260),
+                                transitionBuilder: (child, animation) =>
+                                    ScaleTransition(
+                                        scale:
+                                            Tween<double>(begin: 0.75, end: 1)
+                                                .animate(animation),
+                                        child: FadeTransition(
+                                            opacity: animation, child: child)),
+                                child: Icon(selected ? item.active : item.icon,
+                                    key: ValueKey(selected),
+                                    color: selected
+                                        ? AppTheme.ink
+                                        : AppTheme.muted,
+                                    size: 22),
+                              ),
+                              const SizedBox(height: 5),
+                            ],
+                            Text(item.label,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color:
+                                      selected ? AppTheme.ink : AppTheme.muted,
+                                  fontSize: desktop ? 13 : 10,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                )),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ],
+        );
+      });
+}

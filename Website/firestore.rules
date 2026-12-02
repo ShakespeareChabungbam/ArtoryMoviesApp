@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == 'shakespearechabungbam12@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function validEnrollment(uid) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['uid', 'name', 'email', 'photoURL', 'consentedAt', 'enrolledAt', 'lastSignInAt'])
+        && data.keys().hasAll(['uid', 'name', 'email', 'photoURL', 'consentedAt', 'enrolledAt', 'lastSignInAt'])
+        && data.uid == uid
+        && data.name == request.auth.token.name
+        && data.email == request.auth.token.email
+        && data.photoURL == request.auth.token.picture
+        && data.consentedAt is timestamp
+        && data.enrolledAt is timestamp
+        && data.lastSignInAt is timestamp;
+    }
+
+    match /enrollments/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid && validEnrollment(uid);
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSignInAt'])
+        && request.resource.data.lastSignInAt == request.time;
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}

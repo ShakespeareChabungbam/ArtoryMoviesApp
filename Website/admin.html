@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090909" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Artory — Enrollment admin</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/admin.css" />
+    <script type="module" src="/admin.js"></script>
+  </head>
+  <body class="admin-body">
+    <header class="admin-header">
+      <a class="brand" href="/"><span class="brand-mark"><svg viewBox="0 0 36 36"><path d="M7 30 16.7 6h3.1L30 30h-6.2l-5.6-15.4L12.6 30H7Z"/><path d="M12.8 23h10.5l2.1 5.1H10.8z" class="brand-cut"/></svg></span><span>ARTORY<span class="brand-light">ADMIN</span></span></a>
+      <div class="admin-account" id="admin-account" hidden><span id="admin-email"></span><button id="admin-sign-out" type="button">Sign out</button></div>
+    </header>
+    <main class="admin-main">
+      <div class="admin-title"><span class="section-index">ARTORY MOVIES / PRIVATE CONSOLE</span><h1>Enrollment<br /><em>overview.</em></h1><p>Google profile details shared for app enrollment.</p></div>
+      <section class="admin-panel" aria-labelledby="enrollments-heading">
+        <div class="admin-panel-head"><div><span class="section-index">ACCOUNT DIRECTORY</span><h2 id="enrollments-heading">Enrolled accounts</h2></div><span class="record-count" id="record-count">— records</span></div>
+        <div id="admin-message" class="admin-message" role="status">Sign in with an authorized Google account to continue.</div>
+        <button class="button google-button admin-google" id="admin-sign-in" type="button"><span class="google-g" aria-hidden="true">G</span>Sign in with Google <span class="google-arrow" aria-hidden="true">↗</span></button>
+        <div class="table-scroll" id="table-scroll" hidden><table><thead><tr><th>Account</th><th>Email</th><th>Enrolled</th><th>Last sign-in</th></tr></thead><tbody id="enrollment-rows"></tbody></table></div>
+      </section>
+      <a class="admin-back" href="/">← Back to the website</a>
+    </main>
+    <footer class="site-footer"><a class="brand footer-brand" href="/"><span class="brand-mark"><svg viewBox="0 0 36 36"><path d="M7 30 16.7 6h3.1L30 30h-6.2l-5.6-15.4L12.6 30H7Z"/><path d="M12.8 23h10.5l2.1 5.1H10.8z" class="brand-cut"/></svg></span><span>ARTORY<span class="brand-light">MOVIES</span></span></a><span class="footer-copy">Private publisher console</span><a class="footer-links" href="/privacy.html">Privacy</a></footer>
+  </body>
+</html>

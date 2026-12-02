@@ -1,0 +1,38 @@
+{
+  "hosting": [
+    {
+      "target": "artoryfilm-web",
+      "public": ".",
+      "ignore": ["firebase.json", "firestore.rules", "README.md", "**/.*", "**/node_modules/**", "downloads/*.apk", "downloads/*.dmg", "downloads/*.zip"],
+      "headers": [
+        {
+          "source": "/downloads/**",
+          "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+        },
+        {
+          "source": "/downloads/manifest.json",
+          "headers": [{ "key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate" }]
+        }
+      ]
+    },
+    {
+      "target": "artoryfilm-admin",
+      "public": ".",
+      "ignore": ["firebase.json", "firestore.rules", "README.md", "**/.*", "**/node_modules/**", "downloads/*.apk", "downloads/*.dmg", "downloads/*.zip"],
+      "redirects": [{ "source": "/", "destination": "/admin.html", "type": 302 }],
+      "headers": [
+        {
+          "source": "/downloads/**",
+          "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+        },
+        {
+          "source": "/downloads/manifest.json",
+          "headers": [{ "key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate" }]
+        }
+      ]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}

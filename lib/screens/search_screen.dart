@@ -1,11 +1,13 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import '../models/tmdb_movie.dart';
 import '../services/tmdb_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/cinematic_ui.dart';
 import '../widgets/movie_card.dart';
 import '../widgets/watermark.dart';
-import '../widgets/movie_skeleton.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -15,232 +17,178 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  List<TmdbMovie> _results = [];
-  bool _isLoading = false;
+  final TextEditingController _controller = TextEditingController();
   Timer? _debounce;
-  String _filter = 'All'; // 'All', 'Movies', 'Series'
-
-  String _lastSearchQuery = '';
+  List<TmdbMovie> _results = [];
+  String _filter = 'All';
+  bool _loading = false;
   bool _hasError = false;
+  int _request = 0;
 
-  void _onSearchChanged(String query) {
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      _performSearch();
-    });
-  }
-
-  Future<void> _performSearch() async {
-    final query = _searchController.text.trim();
-    if (query.length > 2) {
-      _lastSearchQuery = query;
-      setState(() {
-        _isLoading = true;
-        _hasError = false;
-      });
-      
-      try {
-        final results = await TmdbService.search(query);
-        
-        // Ignore if the query has changed since the request started
-        if (_lastSearchQuery != query) return;
-        
-        final filteredResults = results.where((movie) {
-          if (_filter == 'Movies') return !movie.isTvShow;
-          if (_filter == 'Series') return movie.isTvShow;
-          return true;
-        }).toList();
-
-        setState(() {
-          _results = filteredResults;
-          _isLoading = false;
-        });
-      } catch (e) {
-        if (_lastSearchQuery == query) {
-          setState(() {
-            _results = [];
-            _isLoading = false;
-            _hasError = true;
-          });
-        }
-      }
-    } else {
-      setState(() {
-        _results = [];
-        _hasError = false;
-        _isLoading = false;
-      });
-    }
-  }
-
-  void _setFilter(String filter) {
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    final request = ++_request;
+    final query = value.trim();
     setState(() {
-      _filter = filter;
+      _hasError = false;
+      _loading = query.length >= 2;
+      if (query.length < 2) _results = [];
     });
-    if (_searchController.text.trim().length > 2) {
-      _performSearch();
+    if (query.length >= 2) {
+      _debounce = Timer(
+          const Duration(milliseconds: 350), () => _search(query, request));
     }
+  }
+
+  Future<void> _search(String query, int request) async {
+    try {
+      final results = await TmdbService.search(query);
+      if (!mounted || request != _request) return;
+      setState(() {
+        _results = results;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _hasError = true;
+        _loading = false;
+        _results = [];
+      });
+    }
+  }
+
+  void _searchNow(String query) {
+    FocusScope.of(context).unfocus();
+    _controller.text = query;
+    _controller.selection = TextSelection.collapsed(offset: query.length);
+    _onChanged(query);
+    _debounce?.cancel();
+    if (query.trim().length >= 2) _search(query.trim(), _request);
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _searchController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final int crossAxisCount = screenWidth > 800 ? 6 : (screenWidth > 600 ? 5 : 3);
-
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              child: Container(
-                height: 50,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.05),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white.withOpacity(0.12)),
-                ),
-                child: TextField(
-                  controller: _searchController,
-                  onChanged: _onSearchChanged,
-                  style: GoogleFonts.inter(color: Colors.white, fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'Search movies, series...',
-                    hintStyle: GoogleFonts.inter(color: Colors.white.withOpacity(0.3)),
-                    prefixIcon: Icon(Icons.search, color: Colors.white.withOpacity(0.5)),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+    final results = _results
+        .where((movie) =>
+            _filter == 'All' || (_filter == 'Series') == movie.isTvShow)
+        .toList();
+    final emptyQuery = _controller.text.trim().length < 2;
+    return SafeArea(
+      bottom: false,
+      child: CustomScrollView(
+        key: const PageStorageKey('search-scroll'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          const SliverToBoxAdapter(
+            child: ScreenHeading(
+                title: 'Search', subtitle: 'A title in mind? Start here.'),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding:
+                  EdgeInsets.symmetric(horizontal: AppTheme.gutter(context)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _controller,
+                    onChanged: _onChanged,
+                    onSubmitted: _searchNow,
+                    textInputAction: TextInputAction.search,
+                    style: const TextStyle(fontSize: 15),
+                    decoration: InputDecoration(
+                      hintText: 'Titles, movies, TV shows',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _controller.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              onPressed: () => _searchNow(''),
+                              icon: const Icon(Icons.close_rounded, size: 19),
+                            ),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 19),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ['All', 'Movies', 'Series']
+                        .map((filter) => FilterPill(
+                              label: filter,
+                              selected: _filter == filter,
+                              onTap: () => setState(() => _filter = filter),
+                            ))
+                        .toList(),
+                  ),
+                  const SizedBox(height: 26),
+                ],
               ),
             ),
-            
-            // Filter Chips
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: ['All', 'Movies', 'Series'].map((filter) {
-                  final isSelected = _filter == filter;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: GestureDetector(
-                      onTap: () => _setFilter(filter),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFFE50914) : Colors.white.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          filter,
-                          style: GoogleFonts.inter(
-                            color: isSelected ? Colors.white : Colors.white.withOpacity(0.7),
-                            fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                          ),
-                        ),
+          ),
+          if (_loading)
+            const MovieGridSliver(isLoading: true)
+          else if (results.isNotEmpty) ...[
+            SliverToBoxAdapter(
+                child: SectionHeading(
+                    title: 'Search results',
+                    subtitle: '${results.length} titles to explore')),
+            MovieGridSliver(movies: results),
+          ] else
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  CinematicEmptyState(
+                    icon: _hasError
+                        ? Icons.wifi_off_rounded
+                        : Icons.search_rounded,
+                    title: _hasError
+                        ? 'A small interruption'
+                        : (emptyQuery
+                            ? 'What are you in the mood for?'
+                            : 'No titles found'),
+                    message: _hasError
+                        ? 'Check your connection and try your search again.'
+                        : emptyQuery
+                            ? 'Search for a favorite, or discover something completely new.'
+                            : 'Try another title or change the filter.',
+                    onRetry:
+                        _hasError ? () => _searchNow(_controller.text) : null,
+                  ),
+                  if (emptyQuery)
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                          horizontal: AppTheme.gutter(context)),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: ['Severance', 'Interstellar', 'Dune']
+                            .map((title) => FilterPill(
+                                  label: title,
+                                  selected: false,
+                                  onTap: () => _searchNow(title),
+                                ))
+                            .toList(),
                       ),
                     ),
-                  );
-                }).toList(),
+                  const SizedBox(height: 48),
+                ],
               ),
             ),
-            const SizedBox(height: 10),
-            
-            Expanded(
-              child: _isLoading
-                  ? CustomScrollView(
-                      slivers: [
-                        SliverPadding(
-                          padding: const EdgeInsets.all(20),
-                          sliver: SliverGrid(
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: crossAxisCount,
-                              childAspectRatio: 1 / 1.65,
-                              crossAxisSpacing: 10,
-                              mainAxisSpacing: 15,
-                            ),
-                            delegate: SliverChildBuilderDelegate(
-                              (context, index) {
-                                return const MovieSkeleton();
-                              },
-                              childCount: crossAxisCount * 3, // Show a few rows of skeletons
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : _results.isEmpty
-                      ? CustomScrollView(
-                          slivers: [
-                            SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: Column(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          _hasError
-                                              ? 'Network error. Please try again.'
-                                              : _searchController.text.trim().isEmpty
-                                                  ? 'Find your next favorite movie.'
-                                                  : 'No results found.',
-                                          style: GoogleFonts.inter(
-                                            color: Colors.white.withOpacity(0.5),
-                                            fontSize: 16,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const WatermarkFooter(),
-                                  SizedBox(height: 58 + MediaQuery.of(context).viewPadding.bottom + 20), // padding for bottom nav
-                                ],
-                              ),
-                            )
-                          ],
-                        )
-                      : CustomScrollView(
-                          slivers: [
-                            SliverPadding(
-                              padding: const EdgeInsets.all(20),
-                              sliver: SliverGrid(
-                                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: crossAxisCount,
-                                  childAspectRatio: 1 / 1.65,
-                                  crossAxisSpacing: 10,
-                                  mainAxisSpacing: 15,
-                                ),
-                                delegate: SliverChildBuilderDelegate(
-                                  (context, index) {
-                                    return MovieCard(movie: _results[index], index: index);
-                                  },
-                                  childCount: _results.length,
-                                ),
-                              ),
-                            ),
-                            const SliverToBoxAdapter(
-                              child: WatermarkFooter(),
-                            ),
-                            SliverToBoxAdapter(
-                              child: SizedBox(height: 58 + MediaQuery.of(context).viewPadding.bottom + 20), // padding for bottom nav
-                            ),
-                          ],
-                        ),
-            ),
-          ],
-        ),
+          const SliverToBoxAdapter(child: WatermarkFooter()),
+          SliverToBoxAdapter(
+              child: SizedBox(height: AppTheme.bottomInset(context))),
+        ],
       ),
     );
   }

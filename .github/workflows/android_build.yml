@@ -27,34 +27,39 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      # 3. Set up Flutter (stable channel, pinned to flutter version in pubspec)
+      # 3. Pin Flutter to the toolchain used for local release builds.
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          flutter-version: '3.47.6'
           cache: true
 
       # 4. Install dependencies
       - name: Install dependencies
         run: flutter pub get
 
-      # 5. Run analysis (catches obvious errors without stopping the build)
+      # Validate before producing a release.
       - name: Analyze
-        run: flutter analyze --no-fatal-infos || true
+        run: flutter analyze
 
-      # 6. Build release APK (fat APK — works on all Android architectures)
-      - name: Build APK
-        run: flutter build apk --release --no-tree-shake-icons
+      - name: Test
+        run: flutter test
 
-      # 7. Rename APK with version + short commit SHA for traceability
-      - name: Rename APK
+      - name: Browser player tests
+        run: flutter test --platform chrome test/player_message_listener_web_test.dart
+
+      # One universal APK keeps the visitor's Android choice simple.
+      - name: Build universal APK
+        run: flutter build apk --release
+
+      - name: Name APK
         run: |
-          VERSION=$(grep 'version:' pubspec.yaml | head -1 | awk '{print $2}')
-          SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          VERSION=$(ruby -ryaml -e 'puts YAML.load_file("pubspec.yaml")["version"]')
+          SHA="${GITHUB_SHA:0:7}"
           mv build/app/outputs/flutter-apk/app-release.apk \
-             build/app/outputs/flutter-apk/ArtoryMovies-v${VERSION}-${SHA}.apk
-          echo "APK_NAME=ArtoryMovies-v${VERSION}-${SHA}.apk" >> $GITHUB_ENV
-          echo "APK_PATH=build/app/outputs/flutter-apk/ArtoryMovies-v${VERSION}-${SHA}.apk" >> $GITHUB_ENV
+             "build/app/outputs/flutter-apk/ArtoryMovies-v${VERSION}-${SHA}-Android.apk"
+          echo "APK_NAME=ArtoryMovies-v${VERSION}-${SHA}-Android.apk" >> "$GITHUB_ENV"
+          echo "APK_PATH=build/app/outputs/flutter-apk/ArtoryMovies-v${VERSION}-${SHA}-Android.apk" >> "$GITHUB_ENV"
 
       # 8. Upload as workflow artifact (available in Actions tab for 30 days)
       - name: Upload APK artifact
@@ -79,6 +84,7 @@ jobs:
 
             ### Install
             1. Download the APK below
+             - This is one universal APK for Android phones and tablets.
             2. On your Android phone, enable **Install from unknown sources**
             3. Open the downloaded APK and install
 

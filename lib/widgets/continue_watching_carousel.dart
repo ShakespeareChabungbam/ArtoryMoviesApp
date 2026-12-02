@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../providers/watch_history_provider.dart';
-import '../models/tmdb_movie.dart';
-import '../screens/video_player_screen.dart';
-import '../widgets/movie_card.dart';
 
-/// A horizontally scrolling "Continue Watching" section shown on the Home screen.
+import '../navigation.dart';
+import '../providers/watch_history_provider.dart';
+import '../theme/app_theme.dart';
+import 'artwork_image.dart';
+import 'cinematic_ui.dart';
+import 'movie_card.dart';
+
 class ContinueWatchingCarousel extends ConsumerWidget {
   const ContinueWatchingCarousel({super.key});
 
@@ -16,291 +15,163 @@ class ContinueWatchingCarousel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final history = ref.watch(watchHistoryProvider);
     if (history.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Row(
-            children: [
-              Text(
-                'Continue Watching',
-                style: GoogleFonts.inter(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFE50914), Colors.deepOrange],
-                  ),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  'RECENT',
-                  style: GoogleFonts.inter(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 200,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics()),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: history.length,
-            itemBuilder: (context, index) {
-              return _ContinueWatchingCard(
-                item: history[index],
-                index: index,
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 20),
-      ],
-    );
-  }
-}
-
-class _ContinueWatchingCard extends ConsumerWidget {
-  final WatchHistoryItem item;
-  final int index;
-
-  const _ContinueWatchingCard({required this.item, required this.index});
-
-  void _playMovie(BuildContext context) {
-    HapticFeedback.lightImpact();
-    Navigator.push(
-      context,
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            VideoPlayerScreen(
-          movieId: item.movie.id,
-          movieTitle: item.movie.title,
-          isTvShow: item.movie.isTvShow,
-        ),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final fade =
-              CurvedAnimation(parent: animation, curve: Curves.easeOut);
-          return FadeTransition(
-            opacity: fade,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                      begin: const Offset(0.0, 0.15), end: Offset.zero)
-                  .animate(fade),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _showDetails(BuildContext context, TmdbMovie movie) {
-    HapticFeedback.selectionClick();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 600),
-      builder: (context) => MovieDetailsSheet(
-        movie: movie,
-        onPlay: () => _playMovie(context),
-      ),
-    );
-  }
-
-  String _timeAgo(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final movie = item.movie;
-
-    return GestureDetector(
-      onTap: () => _showDetails(context, movie),
-      child: Container(
-        width: 220,
-        margin: const EdgeInsets.only(right: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          color: const Color(0xFF161616),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.4),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            // Backdrop image
-            Positioned.fill(
-              child: movie.backdropUrl.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: movie.backdropUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) =>
-                          Container(color: const Color(0xFF1E1E1E)),
-                      errorWidget: (context, url, error) =>
-                          Container(color: const Color(0xFF1E1E1E)),
-                    )
-                  : Container(color: const Color(0xFF1E1E1E)),
-            ),
-
-            // Dark gradient overlay
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withOpacity(0.5),
-                      Colors.black.withOpacity(0.95),
-                    ],
-                    stops: const [0.3, 0.65, 1.0],
-                  ),
-                ),
-              ),
-            ),
-
-            // Play icon overlay (center)
-            Positioned.fill(
-              child: Center(
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                        color: Colors.white.withOpacity(0.4), width: 1.5),
-                  ),
-                  child: const Icon(Icons.play_arrow_rounded,
-                      color: Colors.white, size: 24),
-                ),
-              ),
-            ),
-
-            // Red progress bar (always full as placeholder — could be extended with real time tracking)
-            Positioned(
-              bottom: 42,
-              left: 0,
-              right: 0,
-              child: Container(
-                height: 3,
-                color: Colors.white10,
-                child: FractionallySizedBox(
-                  widthFactor: 0.4 + (index % 5) * 0.12, // simulated progress
-                  alignment: Alignment.centerLeft,
-                  child: Container(color: const Color(0xFFE50914)),
-                ),
-              ),
-            ),
-
-            // Movie title and time
-            Positioned(
-              bottom: 10,
-              left: 12,
-              right: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    movie.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.inter(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+    final width = MediaQuery.sizeOf(context).width > 800 ? 300.0 : 250.0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeading(
+              title: 'Watch Again',
+              subtitle: 'Your recently played movies and episodes.'),
+          SizedBox(
+            height:
+                width * 9 / 16 + 65 * MediaQuery.textScalerOf(context).scale(1),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: EdgeInsets.symmetric(
+                  horizontal: AppTheme.gutter(context), vertical: 5),
+              itemCount: history.length,
+              separatorBuilder: (_, index) => const SizedBox(width: 15),
+              itemBuilder: (context, index) {
+                final item = history[index];
+                final movie = item.movie;
+                return SizedBox(
+                  width: width,
+                  child: CinematicPressable(
+                    label: 'Play ${movie.title}',
+                    onTap: () => playTitle(context, movie,
+                        seasonNumber: item.seasonNumber,
+                        episodeNumber: item.episodeNumber),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 16 / 9,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (movie.backdropUrl.isNotEmpty)
+                                  ArtworkImage(
+                                    imageUrl: movie.backdropUrl,
+                                    fit: BoxFit.cover,
+                                    memCacheWidth: 640,
+                                    fadeInDuration:
+                                        AppTheme.motion(context, 250),
+                                    errorWidget: (_, url, error) =>
+                                        const ColoredBox(
+                                            color: AppTheme.surface),
+                                  )
+                                else
+                                  const ColoredBox(color: AppTheme.surface),
+                                const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                      Color(0x22000000),
+                                      Color(0x88000000)
+                                    ]))),
+                                Center(
+                                  child: Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.2),
+                                        shape: BoxShape.circle,
+                                        border:
+                                            Border.all(color: Colors.white30)),
+                                    child: const Icon(Icons.play_arrow_rounded,
+                                        size: 25, color: Colors.white),
+                                  ),
+                                ),
+                                Positioned(
+                                  right: 5,
+                                  top: 5,
+                                  child: IconButton(
+                                    tooltip: 'Remove from recently watched',
+                                    onPressed: () => ref
+                                        .read(watchHistoryProvider.notifier)
+                                        .removeFromHistory(movie.id,
+                                            isTvShow: movie.isTvShow),
+                                    style: IconButton.styleFrom(
+                                        backgroundColor: Colors.black45,
+                                        minimumSize: const Size(32, 32),
+                                        padding: const EdgeInsets.all(6)),
+                                    icon: const Icon(Icons.close_rounded,
+                                        size: 16, color: Colors.white),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 12,
+                                  bottom: 11,
+                                  child: Text(
+                                      movie.isTvShow &&
+                                              item.seasonNumber != null
+                                          ? 'S${item.seasonNumber} · E${item.episodeNumber ?? 1}'
+                                          : (movie.isTvShow
+                                              ? 'TV SERIES'
+                                              : 'MOVIE'),
+                                      style: const TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: 1,
+                                          color: Colors.white)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(movie.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600)),
+                                  const SizedBox(height: 4),
+                                  Text(_timeAgo(item.watchedAt),
+                                      style: const TextStyle(
+                                          fontSize: 10, color: AppTheme.muted)),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Title details',
+                              onPressed: () => showMovieDetails(context, movie),
+                              icon: const Icon(Icons.more_horiz_rounded,
+                                  color: AppTheme.muted, size: 20),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _timeAgo(item.watchedAt),
-                    style: GoogleFonts.inter(
-                      color: Colors.white54,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
-
-            // Remove button (top right)
-            Positioned(
-              top: 8,
-              right: 8,
-              child: GestureDetector(
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  ref
-                      .read(watchHistoryProvider.notifier)
-                      .removeFromHistory(movie.id);
-                },
-                child: Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.6),
-                    shape: BoxShape.circle,
-                  ),
-                  child:
-                      const Icon(Icons.close, color: Colors.white70, size: 14),
-                ),
-              ),
-            ),
-
-            // Type badge (top left)
-            Positioned(
-              top: 8,
-              left: 8,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.7),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: Text(
-                  movie.isTvShow ? 'SERIES' : 'MOVIE',
-                  style: GoogleFonts.inter(
-                    color: Colors.white70,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+  }
+
+  static String _timeAgo(DateTime date) {
+    final difference = DateTime.now().difference(date);
+    if (difference.inMinutes < 1) return 'Just now';
+    if (difference.inMinutes < 60) return '${difference.inMinutes} min ago';
+    if (difference.inHours < 24) return '${difference.inHours} hr ago';
+    return '${difference.inDays} ${difference.inDays == 1 ? 'day' : 'days'} ago';
   }
 }

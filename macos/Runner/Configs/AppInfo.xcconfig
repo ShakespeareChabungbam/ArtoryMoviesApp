@@ -5,7 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = artory_movies
+PRODUCT_NAME = Artory Movies
+
+// Keep the native executable identifier stable; the app itself has a readable name.
+EXECUTABLE_NAME = artory_movies
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.example.artoryMovies

@@ -1,0 +1,82 @@
+name: Build & Release macOS App
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build macOS DMG
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Enable macOS desktop
+        run: flutter config --enable-macos-desktop
+
+      - name: Build macOS release
+        run: flutter build macos --release
+
+      - name: Package DMG
+        run: |
+          VERSION=$(ruby -ryaml -e 'puts YAML.load_file("pubspec.yaml")["version"]')
+          SHA="${GITHUB_SHA:0:7}"
+          APP_PATH="build/macos/Build/Products/Release/Artory Movies.app"
+          test -d "$APP_PATH"
+          STAGING="$RUNNER_TEMP/artory-dmg"
+          mkdir -p "$STAGING"
+          ditto "$APP_PATH" "$STAGING/Artory Movies.app"
+          ln -s /Applications "$STAGING/Applications"
+          DMG_PATH="build/macos/ArtoryMovies-v${VERSION}-${SHA}-macOS.dmg"
+          hdiutil create -volname "Artory Movies" -srcfolder "$STAGING" \
+            -ov -format UDZO "$DMG_PATH"
+          echo "DMG_NAME=$(basename "$DMG_PATH")" >> "$GITHUB_ENV"
+          echo "DMG_PATH=$DMG_PATH" >> "$GITHUB_ENV"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.DMG_NAME }}
+          path: ${{ env.DMG_PATH }}
+          retention-days: 30
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-macos-${{ github.run_number }}
+          name: "Artory Movies macOS Build #${{ github.run_number }}"
+          body: |
+            ## Artory Movies for macOS
+
+            Download the `.dmg`, open it, and drag Artory Movies to Applications.
+            This build is not notarized; macOS may ask you to confirm the first launch.
+
+            **Commit:** `${{ github.sha }}`
+          files: ${{ env.DMG_PATH }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

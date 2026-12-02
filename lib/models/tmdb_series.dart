@@ -46,7 +46,6 @@ class TmdbEpisode {
     );
   }
 
-  String get stillUrl => stillPath != null 
-      ? 'https://image.tmdb.org/t/p/w500$stillPath' 
-      : '';
+  String get stillUrl =>
+      stillPath != null ? 'https://image.tmdb.org/t/p/w500$stillPath' : '';
 }

@@ -1,147 +1,122 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:shimmer/shimmer.dart';
-import '../models/tmdb_movie.dart';
-import 'movie_card.dart';
 
-class Carousel extends StatelessWidget {
+import '../models/tmdb_movie.dart';
+import '../theme/app_theme.dart';
+import 'cinematic_ui.dart';
+import 'movie_card.dart';
+import 'movie_skeleton.dart';
+
+class Carousel extends StatefulWidget {
   final String title;
+  final String? subtitle;
   final String? badge;
   final List<TmdbMovie> movies;
   final bool isLarge;
   final bool isLoading;
+  final bool showRank;
 
   const Carousel({
     super.key,
     required this.title,
+    this.subtitle,
     this.badge,
     required this.movies,
     this.isLarge = false,
     this.isLoading = false,
+    this.showRank = false,
   });
 
   @override
-  Widget build(BuildContext context) {
-    if (!isLoading && movies.isEmpty) return const SizedBox.shrink();
+  State<Carousel> createState() => _CarouselState();
+}
 
-    if (isLoading) {
-      return _buildShimmer(context);
-    }
+class _CarouselState extends State<Carousel> {
+  final ScrollController _controller = ScrollController();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Row(
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              if (badge != null) ...[
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFE50914), Colors.orange],
-                    ),
-                    borderRadius: BorderRadius.circular(4),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFE50914).withOpacity(0.3),
-                        blurRadius: 10,
-                      )
-                    ],
-                  ),
-                  child: Text(
-                    badge!.toUpperCase(),
-                    style: GoogleFonts.inter(
-                      color: Colors.white,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        SizedBox(
-          // Increase height to accommodate poster + spacing + title text
-          height: ((isLarge ? 210.0 : 165.0) * (MediaQuery.of(context).size.width > 600 ? 1.3 : 1.0)) + 45.0,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: movies.length,
-            itemBuilder: (context, index) {
-              return MovieCard(
-                movie: movies[index],
-                index: index,
-                isLarge: isLarge,
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 25),
-      ],
-    );
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
-  Widget _buildShimmer(BuildContext context) {
-    final isPad = MediaQuery.of(context).size.width > 600;
-    final cardWidth = (isLarge ? 140.0 : 110.0) * (isPad ? 1.3 : 1.0);
-    final cardHeight = (isLarge ? 210.0 : 165.0) * (isPad ? 1.3 : 1.0);
+  void _scroll(bool forward) {
+    if (!_controller.hasClients) return;
+    final target = (_controller.offset +
+            (forward ? 1 : -1) * _controller.position.viewportDimension * 0.8)
+        .clamp(0.0, _controller.position.maxScrollExtent)
+        .toDouble();
+    final duration = AppTheme.motion(context, 480);
+    if (duration == Duration.zero) {
+      _controller.jumpTo(target);
+    } else {
+      _controller.animateTo(target, duration: duration, curve: AppTheme.curve);
+    }
+  }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Shimmer.fromColors(
-            baseColor: Colors.white10,
-            highlightColor: Colors.white24,
-            child: Container(
-              width: 120, height: 18,
-              decoration: BoxDecoration(
-                color: Colors.white10,
-                borderRadius: BorderRadius.circular(4),
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.isLoading && widget.movies.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final wide = MediaQuery.sizeOf(context).width >= 800;
+    final width =
+        widget.isLarge ? (wide ? 252.0 : 188.0) : (wide ? 194.0 : 148.0);
+    final cardHeight = width / (widget.showRank ? 0.8 : 2 / 3);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeading(
+            title: widget.title,
+            subtitle: widget.subtitle,
+            trailing: wide && !widget.isLoading
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Scroll left',
+                        onPressed: () => _scroll(false),
+                        icon: const Icon(Icons.chevron_left_rounded,
+                            color: AppTheme.ink, size: 25),
+                      ),
+                      IconButton(
+                        tooltip: 'Scroll right',
+                        onPressed: () => _scroll(true),
+                        icon: const Icon(Icons.chevron_right_rounded,
+                            color: AppTheme.ink, size: 25),
+                      ),
+                    ],
+                  )
+                : null,
+          ),
+          SizedBox(
+            height: cardHeight + 62 * MediaQuery.textScalerOf(context).scale(1),
+            child: ListView.separated(
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: EdgeInsets.symmetric(
+                  horizontal: AppTheme.gutter(context), vertical: 5),
+              itemCount: widget.isLoading ? 6 : widget.movies.length,
+              separatorBuilder: (_, index) => const SizedBox(width: 12),
+              itemBuilder: (context, index) => SizedBox(
+                width: width,
+                child: widget.isLoading
+                    ? const MovieSkeleton()
+                    : MovieCard(
+                        key: ValueKey(
+                            '${widget.movies[index].isTvShow}-${widget.movies[index].id}'),
+                        movie: widget.movies[index],
+                        index: index,
+                        isLarge: widget.isLarge,
+                        rank: widget.showRank ? index + 1 : null,
+                      ),
               ),
             ),
           ),
-        ),
-        SizedBox(
-          height: cardHeight + 45,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: 6,
-            itemBuilder: (context, index) => Shimmer.fromColors(
-              baseColor: const Color(0xFF1A1A1A),
-              highlightColor: const Color(0xFF2A2A2A),
-              child: Container(
-                width: cardWidth,
-                height: cardHeight,
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A1A1A),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 25),
-      ],
+        ],
+      ),
     );
   }
 }
