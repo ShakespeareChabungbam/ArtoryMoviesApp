@@ -44,7 +44,7 @@ jobs:
         shell: pwsh
         run: |
           $release = "build\windows\x64\runner\Release"
-          foreach ($file in @("artory_movies.exe", "flutter_windows.dll", "data\icudtl.dat", "data\app.so")) {
+          foreach ($file in @("artory_movies.exe", "flutter_windows.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "data\icudtl.dat", "data\app.so")) {
             if (!(Test-Path (Join-Path $release $file))) {
               throw "Windows bundle is missing $file"
             }
@@ -73,6 +73,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-windows-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
           name: "ArtoryMovies Windows Build #${{ github.run_number }}"
           body: |
             ## 🪟 ArtoryMovies Windows App
